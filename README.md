@@ -19,7 +19,7 @@ Python 3.12 and [uv](https://docs.astral.sh/uv/). No keys, no network.
 
 ```sh
 git clone https://github.com/isaiahbjork/harvest && cd harvest && uv sync
-uv run harvest sample                                                     # 14 nights over the sample sites, about 10 s
+uv run harvest sample                                                     # 14 nights over the sample sites, 10 to 20 s
 uv run harvest reparse pellbrook --since 2026-11-27 --data data/sample    # the parser fix, applied to stored pages
 ```
 
@@ -59,7 +59,7 @@ The runtime is about 2,400 lines. A source is one file in `sources/`; nothing in
 | File | What it does |
 |---|---|
 | [`robots.py`](src/harvest/robots.py) | RFC 9309: groups, longest match, `*` and `$`, status codes (a missing robots.txt allows all; 5xx, 429 or no answer disallows all; 401 and 403 too, which is stricter than the RFC on purpose), Crawl-delay, a cache with change notices. |
-| [`fetch.py`](src/harvest/fetch.py), [`politeness.py`](src/harvest/politeness.py) | The only code that talks to the network. The per-host gate, conditional requests, Retry-After and backoff, when to stop for the night. Every response goes to the raw store and the fetch log. |
+| [`fetch.py`](src/harvest/fetch.py), [`politeness.py`](src/harvest/politeness.py) | The only code that talks to the network. The per-host gate, conditional requests, Retry-After and backoff, when to stop for the night. Every request goes to the fetch log, and every page body that comes back to the raw store. |
 | [`store.py`](src/harvest/store.py) | The raw store: zstd-compressed bodies named by SHA-256, written atomically, checked on read. |
 | [`source.py`](src/harvest/source.py), [`extract.py`](src/harvest/extract.py), [`page.py`](src/harvest/page.py) | Loading a source module and checking it; helpers for JSON-LD, embedded JSON, selectors, prices and stock phrases. A parser sees only a stored page. |
 | [`contract.py`](src/harvest/contract.py) | The Pydantic row every parser must produce. A row that fails is dropped with a reason, which shows in the report. |
@@ -108,7 +108,7 @@ Both used `claude-sonnet-5-5`. The Pellbrook draft is re-checked against the han
 
 ## Limits
 
-- One process and one DuckDB file. Sources run in parallel threads, but each host gets one request at a time: at 2 seconds a request, about 43,000 pages a day per host. A catalog larger than a night's page budget (`max_pages`, 5,000 by default) is covered over several nights, because a stopped run's queue is where the next night starts. Postgres and multiple machines are not built.
+- One process and one DuckDB file. Sources run in parallel threads, but each host gets one request at a time: at 2 seconds a request, about 43,000 pages a day per host. A catalog larger than a night's page budget (`max_pages`, 5,000 by default) is covered over several nights, because a stopped run's queue is where the next night starts; on those nights the report compares fill rates and per-part changes, not row counts or median prices, which describe a different slice each night. Postgres and multiple machines are not built.
 - `harvest serve` and `harvest nightly` cannot open the same DuckDB file at once (one writer process at a time). Serve a copy made after each night, or move the tables to Postgres.
 - No headless browser. A page that renders only with JavaScript needs its JSON endpoint found (the playbook says how).
 - Sitemap `lastmod` is not used to skip unchanged pages yet; a 304 still costs a request.

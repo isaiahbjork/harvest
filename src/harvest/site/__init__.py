@@ -420,7 +420,7 @@ def fix_page(s: Sample, v1: str, v2: str, base_url: str) -> str:
   <div>
     <p class="label">Reparse · sample data</p>
     <h1>Three wrong nights, fixed from the raw store</h1>
-    <p>Every response harvest receives is kept, compressed and named by its SHA-256, with its URL, headers and time in
+    <p>Every page body harvest receives is kept, compressed and named by its SHA-256, with its URL, headers and time in
     the fetch log. So when a parser turns out to have been wrong, the fix is a code change plus one command that runs
     the new parser over the pages already stored. Nothing is fetched again, and every changed cell is recorded.</p>
   </div>

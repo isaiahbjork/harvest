@@ -1,4 +1,4 @@
-"""The raw store: every response body, compressed, named by its SHA-256. Identical bodies are stored once.
+"""The raw store: every page body received (2xx), compressed, named by its SHA-256. Identical bodies are stored once.
 
 The fetch log in the database says which URL, headers and time each body came with. Together they are what
 `harvest reparse` reads, so a parser fixed today can be run over pages fetched weeks ago.

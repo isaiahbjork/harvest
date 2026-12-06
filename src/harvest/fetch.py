@@ -4,7 +4,7 @@ Each request: robots.txt allows it, the host's gate has opened (one request at a
 site's Crawl-delay apart), and it carries If-None-Match / If-Modified-Since from the last time. A 429 or 503
 is waited out (Retry-After, or backoff), a few times at most; then the host is left alone until tomorrow.
 A 401 or 403 stops the host at once. There is no proxy rotation, no browser fingerprinting and no retry
-under another identity: a site that says no gets no.
+under another identity.
 """
 
 from __future__ import annotations
@@ -35,6 +35,7 @@ KEEP_HEADERS = (
     "x-robots-tag",
 )
 MAX_BODY = 10 * 1024 * 1024
+_TRANSPORT_HEADERS = {"content-encoding", "content-length", "transfer-encoding"}
 
 
 @dataclass(frozen=True)
@@ -200,7 +201,9 @@ class Fetcher:
         sent = self._send(url, host, delay, headers)
         resp, status = sent.resp, sent.status
 
-        def log(outcome: str, sha: str | None = None, note: str | None = None) -> str | None:
+        def log(
+            outcome: str, sha: str | None = None, note: str | None = None, headers: dict[str, str] | None = None
+        ) -> str | None:
             text = "; ".join([*sent.notes, note] if note else sent.notes) or None
             self._log(
                 url,
@@ -213,6 +216,7 @@ class Fetcher:
                 attempts=sent.attempts,
                 waited_s=sent.waited,
                 note=text,
+                headers=headers,
             )
             return text
 
@@ -229,7 +233,10 @@ class Fetcher:
             log("refused", note=stop)
             return FetchResult(url, "refused", status, stop=stop)
         if status == 304 and prev is not None:
-            log("not_modified", sha=prev["body_sha"])
+            # A 304 carries validators, not Content-Type: keep the stored body's headers (its charset among
+            # them), updated with whatever the 304 did send.
+            kept = {k: v for k, v in prev.items() if k in KEEP_HEADERS}
+            log("not_modified", sha=prev["body_sha"], headers={**kept, **_keep(resp)})
             return FetchResult(url, "not_modified", status, page=self._page(url, prev, sent.requested_at))
         if resp.is_redirect and "location" in resp.headers:
             location = urljoin(url, resp.headers["location"])
@@ -238,11 +245,11 @@ class Fetcher:
         if status in (404, 410):
             log("gone")
             return FetchResult(url, "gone", status)
-        if resp.is_success and len(resp.content) <= MAX_BODY:
+        if resp.is_success and not resp.extensions.get("too_large"):
             sha = self.store.put(resp.content)
             log("ok", sha=sha)
             return FetchResult(url, "ok", status, page=Page(url, resp.content, _keep(resp), sent.requested_at, sha))
-        why = "body over 10 MB" if resp.is_success else f"HTTP {status}"
+        why = f"body over {MAX_BODY:,} bytes, not read" if resp.is_success else f"HTTP {status}"
         return FetchResult(url, "failed", status, note=log("failed", note=why))
 
     def _send(self, url: str, host: str, delay: float, headers: dict[str, str]) -> _Sent:
@@ -256,7 +263,7 @@ class Fetcher:
                 if sent.attempts == 1:
                     sent.requested_at = self.clock.now()
                 try:
-                    sent.resp, error = self.client.get(url, headers=headers, timeout=self.p.timeout_s), None
+                    sent.resp, error = self._get(url, headers), None
                 except httpx.TransportError as e:
                     sent.resp, error = None, _err(e)
             status = sent.status
@@ -285,6 +292,24 @@ class Fetcher:
             return sent
 
     # helpers ------------------------------------------------------------------------------------------------
+
+    def _get(self, url: str, headers: dict[str, str]) -> httpx.Response:
+        """A GET that stops reading at MAX_BODY: a body that large comes back empty, marked too_large."""
+        with self.client.stream("GET", url, headers=headers, timeout=self.p.timeout_s) as resp:
+            declared = resp.headers.get("content-length", "")
+            body, too_large = bytearray(), declared.isdigit() and int(declared) > MAX_BODY
+            if not too_large:
+                for chunk in resp.iter_bytes():
+                    body += chunk
+                    if len(body) > MAX_BODY:
+                        too_large = True
+                        break
+            # The body is already decoded, so the rebuilt response must not claim an encoding or a length.
+            kept = [(k, v) for k, v in resp.headers.multi_items() if k.lower() not in _TRANSPORT_HEADERS]
+            out = httpx.Response(resp.status_code, headers=kept, content=b"" if too_large else bytes(body))
+            out.request = resp.request
+            out.extensions["too_large"] = too_large
+            return out
 
     def _headers(self) -> dict[str, str]:
         return {"User-Agent": self.p.header, "Accept-Encoding": "gzip, deflate"}
@@ -322,10 +347,12 @@ class Fetcher:
         attempts: int = 1,
         waited_s: float = 0.0,
         note: str | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         self._seq += 1
         size = len(resp.content) if resp is not None else 0
-        headers = json.dumps(_keep(resp)) if resp is not None else None
+        if headers is None and resp is not None:
+            headers = _keep(resp)
         with self.db.tx() as cur:
             cur.execute(
                 "INSERT INTO fetches VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -341,7 +368,7 @@ class Fetcher:
                     size,
                     attempts,
                     round(waited_s, 3),
-                    headers,
+                    json.dumps(headers) if headers is not None else None,
                     note,
                 ],
             )

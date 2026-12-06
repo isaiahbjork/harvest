@@ -182,3 +182,41 @@ def test_two_sources_on_one_host_share_one_robots_fetch_per_night(env):
     clock.advance(25 * 3600)  # the next night: older than robots_ttl_h, so it is asked for again
     fetcher("shop-a/2026-11-17").get("https://shop.test/a")
     assert len([r for _, r in site.log if r.url.path == "/robots.txt"]) == 2
+
+
+def test_a_304_keeps_the_charset_of_the_stored_body(env):
+    clock, site, db, fetcher = env
+    body = "<p>señal</p>".encode("latin-1")
+    site.script["/p"] = [
+        httpx.Response(200, content=body, headers={"content-type": "text/html; charset=iso-8859-1", "etag": '"v1"'}),
+        httpx.Response(304, headers={"etag": '"v1"'}),
+    ]
+    first = fetcher("s/2026-11-16").get("https://shop.test/p")
+    clock.advance(25 * 3600)
+    fetcher("s/2026-11-17").get("https://shop.test/p")
+    from harvest.catalog import stored_pages
+
+    again = next(stored_pages(db, RawStore(db.path.parent / "raw"), "s/2026-11-17"))
+    assert first.page.text == again.text == "<p>señal</p>"
+
+
+def test_a_meta_charset_is_used_when_the_header_has_none():
+    from harvest.page import Page
+
+    body = '<meta charset="windows-1252"><p>café</p>'.encode("cp1252")
+    assert "café" in Page("https://x.test/", body).text
+
+
+def test_gzip_bodies_are_stored_decoded_and_huge_ones_are_not_read(env, monkeypatch):
+    import gzip
+
+    import harvest.fetch
+
+    clock, site, db, fetcher = env
+    site.script["/z"] = [httpx.Response(200, content=gzip.compress(b"<p>hi</p>"), headers={"content-encoding": "gzip"})]
+    assert fetcher().get("https://shop.test/z").page.body == b"<p>hi</p>"
+
+    monkeypatch.setattr(harvest.fetch, "MAX_BODY", 100)
+    site.script["/big"] = [httpx.Response(200, content=b"x" * 5000)]
+    r = fetcher().get("https://shop.test/big")
+    assert r.outcome == "failed" and r.note == "body over 100 bytes, not read"

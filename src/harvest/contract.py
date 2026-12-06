@@ -65,6 +65,6 @@ def validate_rows(rows: list[dict[str, Any]], url: str) -> tuple[list[Product], 
         except ValidationError as e:
             label = str(row.get("sku") or "(no sku)")
             for err in e.errors():
-                where = ".".join(str(p) for p in err["loc"]) or "row"
-                problems.append(f"{label}: {where}: {err['msg'].removeprefix('Value error, ')}")
+                where = "".join(f"{p}: " for p in err["loc"])
+                problems.append(f"{label}: {where}{err['msg'].removeprefix('Value error, ')}")
     return ok, problems

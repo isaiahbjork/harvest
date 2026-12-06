@@ -22,7 +22,7 @@ class _Quiet(WSGIRequestHandler):
 def serve_sites(night: date, port: int) -> None:
     sites = SampleSites(night)
 
-    def app(environ, start_response):  # type: ignore[no-untyped-def]
+    def app(environ, start_response):
         host = environ.get("HTTP_HOST", "").split(":")[0].replace(".localhost", ".test")
         if host not in HOSTS:
             links = "".join(

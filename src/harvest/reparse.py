@@ -136,7 +136,7 @@ def reparse(
     if dry_run:
         return result
     with db.tx() as cur:
-        reparse_id = int(cur.execute("SELECT coalesce(max(reparse_id), 0) + 1 FROM reparses").fetchone()[0])
+        (reparse_id,) = cur.execute("SELECT coalesce(max(reparse_id), 0) + 1 FROM reparses").fetchone() or (1,)
         for run_id, p in parsed.items():
             write_parsed(cur, run_id, p)
         cur.execute(

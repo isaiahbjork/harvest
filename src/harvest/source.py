@@ -70,7 +70,7 @@ def _summarize(problems: list[str], keep: int = 3) -> str:
     return "; ".join(problems[:keep]) + more
 
 
-REQUIRED = {
+REQUIRED: dict[str, tuple[type | tuple[type, ...], str]] = {
     "NAME": (str, "a short id, the same as the file name"),
     "HOSTS": ((set, frozenset, list, tuple), "the hosts this source may fetch from"),
     "SEEDS": ((list, tuple), "the URLs each night starts from"),

@@ -10,7 +10,7 @@ under another identity: a site that says no gets no.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 from urllib.parse import urljoin, urlsplit
@@ -46,6 +46,28 @@ class FetchResult:
     location: str | None = None
     stop: str | None = None  # set when the host must not be asked again tonight
     note: str | None = None
+
+
+@dataclass
+class _Sent:
+    """What came back after the retries, and why they stopped."""
+
+    requested_at: datetime
+    resp: httpx.Response | None = None
+    attempts: int = 0
+    waited: float = 0.0
+    notes: list[str] = field(default_factory=list)
+    gave_up: str | None = None  # throttled | failed
+    stop: str | None = None
+
+    @property
+    def status(self) -> int | None:
+        return self.resp.status_code if self.resp is not None else None
+
+    def give_up(self, outcome: str, stop: str) -> _Sent:
+        self.gave_up, self.stop = outcome, stop
+        self.notes.append(stop)
+        return self
 
 
 def retry_after(value: str | None, now: datetime) -> float | None:
@@ -157,109 +179,92 @@ class Fetcher:
             if prev.get("last-modified"):
                 headers["If-Modified-Since"] = prev["last-modified"]
 
-        attempts, waited, notes = 0, 0.0, []
-        requested_at: datetime | None = None
+        sent = self._send(url, host, delay, headers)
+        resp, status = sent.resp, sent.status
+
+        def log(outcome: str, sha: str | None = None, note: str | None = None) -> str | None:
+            text = "; ".join([*sent.notes, note] if note else sent.notes) or None
+            self._log(
+                url,
+                "page",
+                sent.requested_at,
+                status,
+                outcome,
+                resp,
+                sha=sha,
+                attempts=sent.attempts,
+                waited_s=sent.waited,
+                note=text,
+            )
+            return text
+
+        if sent.gave_up == "throttled":
+            return FetchResult(url, "throttled", status, stop=sent.stop, note=log("throttled"))
+        if sent.gave_up == "failed" or resp is None or status is None:
+            self._errors += 1
+            stop = f"{self._errors} pages in a row failed" if self._errors >= self.p.stop_after_errors else None
+            return FetchResult(url, "failed", status, stop=stop, note=log("failed"))
+        self._errors = 0
+
+        if status in (401, 403):
+            stop = f"{status}: the host refused the crawler; not retried"
+            log("refused", note=stop)
+            return FetchResult(url, "refused", status, stop=stop)
+        if status == 304 and prev is not None:
+            log("not_modified", sha=prev["body_sha"])
+            return FetchResult(url, "not_modified", status, page=self._page(url, prev, sent.requested_at))
+        if resp.is_redirect and "location" in resp.headers:
+            location = urljoin(url, resp.headers["location"])
+            log("redirect", note=location)
+            return FetchResult(url, "redirect", status, location=location)
+        if status in (404, 410):
+            log("gone")
+            return FetchResult(url, "gone", status)
+        if resp.is_success and len(resp.content) <= MAX_BODY:
+            sha = self.store.put(resp.content)
+            log("ok", sha=sha)
+            return FetchResult(url, "ok", status, page=Page(url, resp.content, _keep(resp), sent.requested_at, sha))
+        why = "body over 10 MB" if resp.is_success else f"HTTP {status}"
+        return FetchResult(url, "failed", status, note=log("failed", note=why))
+
+    def _send(self, url: str, host: str, delay: float, headers: dict[str, str]) -> _Sent:
+        """One GET through the host's gate, repeated for 429, 503, other 5xx and network errors, a few times
+        at most. A 429/503 waits for Retry-After (or a doubling backoff); one longer than max_wait_s ends it."""
+        sent = _Sent(requested_at=self.clock.now())
         while True:
-            attempts += 1
-            with self.gate.slot(host, delay) as w:
-                waited += w
-                requested_at = requested_at or self.clock.now()
+            sent.attempts += 1
+            with self.gate.slot(host, delay) as waited:
+                sent.waited += waited
+                if sent.attempts == 1:
+                    sent.requested_at = self.clock.now()
                 try:
-                    resp: httpx.Response | None = self.client.get(url, headers=headers, timeout=self.p.timeout_s)
-                    error = None
+                    sent.resp, error = self.client.get(url, headers=headers, timeout=self.p.timeout_s), None
                 except httpx.TransportError as e:
-                    resp, error = None, _err(e)
-            status = resp.status_code if resp is not None else None
-
-            if resp is None or (status is not None and status >= 500 and status != 503):
-                why = error or f"HTTP {status}"
-                if attempts < self.p.max_attempts:
-                    wait = self.p.backoff_s * 2 ** (attempts - 1)
-                    self.gate.hold(host, wait)
-                    notes.append(f"{why}, retried after {wait:.0f} s")
-                    continue
-                self._errors += 1
-                notes.append(f"{why} {attempts} times")
-                stop = (
-                    f"{self._errors} pages in a row failed ({why})"
-                    if self._errors >= self.p.stop_after_errors
-                    else None
-                )
-                self._log(
-                    url,
-                    "page",
-                    requested_at,
-                    status,
-                    "failed",
-                    resp,
-                    attempts=attempts,
-                    waited_s=waited,
-                    note="; ".join(notes),
-                )
-                return FetchResult(url, "failed", status, stop=stop, note="; ".join(notes))
-            assert resp is not None and status is not None
-
+                    sent.resp, error = None, _err(e)
+            status = sent.status
+            backoff = self.p.backoff_s * 2 ** (sent.attempts - 1)
             if status in (429, 503):
-                ra = retry_after(resp.headers.get("retry-after"), self.clock.now())
+                assert sent.resp is not None
+                ra = retry_after(sent.resp.headers.get("retry-after"), self.clock.now())
                 if ra is not None and ra > self.p.max_wait_s:
-                    stop = f"{status} with Retry-After {ra:.0f} s, longer than max_wait_s"
-                elif attempts >= self.p.max_attempts:
-                    stop = f"{status} {attempts} times" + (f" (Retry-After {ra:.0f} s)" if ra is not None else "")
-                else:
-                    wait = ra if ra is not None else self.p.backoff_s * 2 ** (attempts - 1)
-                    self.gate.hold(host, wait)
-                    notes.append(f"{status}, waited {wait:.0f} s")
-                    continue
-                notes.append(stop)
-                self._log(
-                    url,
-                    "page",
-                    requested_at,
-                    status,
-                    "throttled",
-                    resp,
-                    attempts=attempts,
-                    waited_s=waited,
-                    note="; ".join(notes),
-                )
-                return FetchResult(url, "throttled", status, stop=stop, note="; ".join(notes))
-
-            self._errors = 0
-            note = "; ".join(notes) or None
-            kw = {"attempts": attempts, "waited_s": waited}
-            if status in (401, 403):
-                stop = f"{status}: the host refused the crawler; not retried"
-                self._log(url, "page", requested_at, status, "refused", resp, note=stop, **kw)
-                return FetchResult(url, "refused", status, stop=stop)
-            if status == 304 and prev is not None:
-                self._log(
-                    url,
-                    "page",
-                    requested_at,
-                    status,
-                    "not_modified",
-                    resp,
-                    sha=prev["body_sha"],
-                    note=note,
-                    **kw,
-                )
-                page = self._page(url, prev["body_sha"], prev, requested_at)
-                return FetchResult(url, "not_modified", status, page=page)
-            if resp.is_redirect and "location" in resp.headers:
-                location = urljoin(url, resp.headers["location"])
-                self._log(url, "page", requested_at, status, "redirect", resp, note=location, **kw)
-                return FetchResult(url, "redirect", status, location=location)
-            if status in (404, 410):
-                self._log(url, "page", requested_at, status, "gone", resp, note=note, **kw)
-                return FetchResult(url, "gone", status)
-            if resp.is_success and len(resp.content) <= MAX_BODY:
-                sha = self.store.put(resp.content)
-                kept = _keep(resp)
-                self._log(url, "page", requested_at, status, "ok", resp, sha=sha, note=note, **kw)
-                return FetchResult(url, "ok", status, page=Page(url, resp.content, kept, requested_at, sha))
-            why = "body over 10 MB" if resp.is_success else f"HTTP {status}"
-            self._log(url, "page", requested_at, status, "failed", resp, note=why, **kw)
-            return FetchResult(url, "failed", status, note=why)
+                    return sent.give_up("throttled", f"{status} with Retry-After {ra:.0f} s, longer than max_wait_s")
+                if sent.attempts >= self.p.max_attempts:
+                    asked = f" (Retry-After {ra:.0f} s)" if ra is not None else ""
+                    return sent.give_up("throttled", f"{status} {sent.attempts} times{asked}")
+                wait = ra if ra is not None else backoff
+                self.gate.hold(host, wait)
+                sent.notes.append(f"{status}, waited {wait:.0f} s")
+                continue
+            if status is None or status >= 500:
+                why = error or f"HTTP {status}"
+                if sent.attempts >= self.p.max_attempts:
+                    sent.notes.append(f"{why} {sent.attempts} times")
+                    sent.gave_up = "failed"
+                    return sent
+                self.gate.hold(host, backoff)
+                sent.notes.append(f"{why}, retried after {backoff:.0f} s")
+                continue
+            return sent
 
     # helpers ------------------------------------------------------------------------------------------------
 
@@ -282,9 +287,9 @@ class Fetcher:
         prev = self._validators.get(url)
         return prev if prev is not None and prev["body_sha"] in self.store else None
 
-    def _page(self, url: str, sha: str, headers: dict[str, str], at: datetime) -> Page:
-        kept = {k: v for k, v in headers.items() if k in KEEP_HEADERS}
-        return Page(url, self.store.get(sha), kept, at, sha)
+    def _page(self, url: str, prev: dict[str, str], at: datetime) -> Page:
+        kept = {k: v for k, v in prev.items() if k in KEEP_HEADERS}
+        return Page(url, self.store.get(prev["body_sha"]), kept, at, prev["body_sha"])
 
     def _log(
         self,

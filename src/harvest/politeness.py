@@ -43,13 +43,14 @@ class VirtualClock:
 
 
 class HostGate:
-    """Serializes requests per host. A request may start only `delay` seconds after the previous response
-    from that host ended, or after a time the host asked for (Retry-After)."""
+    """Serializes requests per host. A request starts at least `delay` seconds after the previous response
+    from that host ended, and not before a time the host asked for (Retry-After)."""
 
     def __init__(self, clock: Clock) -> None:
         self._clock = clock
         self._locks: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
-        self._next: dict[str, datetime] = {}
+        self._last_end: dict[str, datetime] = {}
+        self._hold: dict[str, datetime] = {}
         self._guard = threading.Lock()
 
     def _lock(self, host: str) -> threading.Lock:
@@ -60,19 +61,21 @@ class HostGate:
     def slot(self, host: str, delay: float) -> Iterator[float]:
         """Yields the seconds waited before the request could start."""
         with self._lock(host):
-            ready = self._next.get(host)
-            waited = 0.0
-            if ready is not None:
-                waited = max(0.0, (ready - self._clock.now()).total_seconds())
-                self._clock.sleep(waited)
+            now = self._clock.now()
+            ready = now
+            if host in self._last_end:
+                ready = max(ready, self._last_end[host] + timedelta(seconds=delay))
+            with self._guard:
+                ready = max(ready, self._hold.get(host, ready))
+            waited = (ready - now).total_seconds()
+            self._clock.sleep(waited)
             try:
                 yield waited
             finally:
-                after = self._clock.now() + timedelta(seconds=delay)
-                self._next[host] = max(after, self._next.get(host, after))
+                self._last_end[host] = self._clock.now()
 
     def hold(self, host: str, seconds: float) -> None:
-        """Push the host's next allowed request out, e.g. for a Retry-After."""
+        """No request to `host` before `seconds` from now, e.g. for a Retry-After."""
         until = self._clock.now() + timedelta(seconds=seconds)
         with self._guard:
-            self._next[host] = max(until, self._next.get(host, until))
+            self._hold[host] = max(until, self._hold.get(host, until))

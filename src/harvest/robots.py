@@ -15,6 +15,13 @@ from urllib.parse import quote, unquote, urlsplit
 
 MAX_BYTES = 500 * 1024  # RFC 9309 section 2.5: parse at least the first 500 KiB
 _UNRESERVED = re.compile(r"%([0-9A-Fa-f]{2})")
+_CANONICAL = {
+    "user-agent": "User-agent",
+    "allow": "Allow",
+    "disallow": "Disallow",
+    "crawl-delay": "Crawl-delay",
+    "sitemap": "Sitemap",
+}
 
 
 @dataclass(frozen=True)
@@ -255,7 +262,8 @@ def describe_change(old: str | None, new: str | None) -> list[str]:
             line = raw.split("#", 1)[0].strip()
             if line:
                 key, _, value = line.partition(":")
-                out.append(f"{key.strip().title()}: {unquote(value.strip())}")
+                key = key.strip().lower()
+                out.append(f"{_CANONICAL.get(key, key)}: {unquote(value.strip())}")
         return out
 
     before, after = lines(old), lines(new)

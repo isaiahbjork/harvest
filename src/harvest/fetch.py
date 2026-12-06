@@ -84,6 +84,7 @@ class Fetcher:
         self.gate = gate
         self._seq = int(db.scalar("SELECT coalesce(max(seq), 0) FROM fetches WHERE run_id = ?", [run_id]))
         self._errors = 0
+        self._validators: dict[str, dict[str, str]] | None = None
         self.robots = RobotsCache(
             self._fetch_robots,
             politeness.product_token,
@@ -175,7 +176,7 @@ class Fetcher:
                 if attempts < self.p.max_attempts:
                     wait = self.p.backoff_s * 2 ** (attempts - 1)
                     self.gate.hold(host, wait)
-                    notes.append(f"{why}, retried after {wait:.0f}s")
+                    notes.append(f"{why}, retried after {wait:.0f} s")
                     continue
                 self._errors += 1
                 notes.append(f"{why} {attempts} times")
@@ -201,13 +202,13 @@ class Fetcher:
             if status in (429, 503):
                 ra = retry_after(resp.headers.get("retry-after"), self.clock.now())
                 if ra is not None and ra > self.p.max_wait_s:
-                    stop = f"{status} with Retry-After {ra:.0f}s (over max_wait_s); left for tomorrow"
+                    stop = f"{status} with Retry-After {ra:.0f} s, longer than max_wait_s"
                 elif attempts >= self.p.max_attempts:
-                    stop = f"{status} {attempts} times; left for tomorrow"
+                    stop = f"{status} {attempts} times" + (f" (Retry-After {ra:.0f} s)" if ra is not None else "")
                 else:
                     wait = ra if ra is not None else self.p.backoff_s * 2 ** (attempts - 1)
                     self.gate.hold(host, wait)
-                    notes.append(f"{status}, waited {wait:.0f}s")
+                    notes.append(f"{status}, waited {wait:.0f} s")
                     continue
                 notes.append(stop)
                 self._log(
@@ -266,14 +267,20 @@ class Fetcher:
         return {"User-Agent": self.p.header, "Accept-Encoding": "gzip, deflate"}
 
     def _previous(self, url: str) -> dict[str, str] | None:
-        row = self.db.one(
-            """SELECT headers, body_sha FROM fetches WHERE url = ? AND kind = 'page' AND outcome = 'ok'
-               ORDER BY requested_at DESC LIMIT 1""",
-            [url],
-        )
-        if row is None or row["body_sha"] not in self.store:
-            return None
-        return {**json.loads(row["headers"] or "{}"), "body_sha": row["body_sha"]}
+        """Validators and body of the last 200 for `url`, from any earlier run of this source."""
+        if self._validators is None:
+            source = self.run_id.split("/", 1)[0]
+            self._validators = {
+                r["url"]: {**json.loads(r["headers"] or "{}"), "body_sha": r["body_sha"]}
+                for r in self.db.rows(
+                    """SELECT url, headers, body_sha FROM fetches
+                       WHERE run_id LIKE ? AND run_id <> ? AND kind = 'page' AND outcome = 'ok'
+                       QUALIFY row_number() OVER (PARTITION BY url ORDER BY requested_at DESC) = 1""",
+                    [f"{source}/%", self.run_id],
+                )
+            }
+        prev = self._validators.get(url)
+        return prev if prev is not None and prev["body_sha"] in self.store else None
 
     def _page(self, url: str, sha: str, headers: dict[str, str], at: datetime) -> Page:
         kept = {k: v for k, v in headers.items() if k in KEEP_HEADERS}

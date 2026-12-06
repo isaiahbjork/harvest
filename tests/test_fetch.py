@@ -91,14 +91,14 @@ def test_503_is_waited_out_using_retry_after(env):
     (t1, _), (t2, _) = [(t, q) for t, q in site.log if q.url.path == "/p"]
     assert (t2 - t1).total_seconds() >= 120
     row = db.one("SELECT attempts, note FROM fetches WHERE kind = 'page'")
-    assert row == {"attempts": 2, "note": "503, waited 120s"}
+    assert row == {"attempts": 2, "note": "503, waited 120 s"}
 
 
 def test_repeated_429_stops_the_host_for_the_night(env):
     _, site, _, fetcher = env
     site.script = {"/p": [httpx.Response(429)]}
     r = fetcher().get("https://shop.test/p")
-    assert r.outcome == "throttled" and r.stop == "429 3 times; left for tomorrow"
+    assert r.outcome == "throttled" and r.stop == "429 3 times"
     assert len(site.pages()) == 3
 
 
@@ -106,7 +106,7 @@ def test_a_retry_after_longer_than_max_wait_stops_without_waiting(env):
     _, site, _, fetcher = env
     site.script = {"/p": [httpx.Response(503, headers={"Retry-After": "86400"})]}
     r = fetcher().get("https://shop.test/p")
-    assert r.outcome == "throttled" and "over max_wait_s" in (r.stop or "")
+    assert r.outcome == "throttled" and r.stop == "503 with Retry-After 86400 s, longer than max_wait_s"
     assert len(site.pages()) == 1
 
 

@@ -7,6 +7,8 @@ import json
 from collections.abc import Iterator
 from dataclasses import dataclass
 
+import duckdb
+
 from .db import Database
 from .page import Page
 from .source import Source, parse_page
@@ -35,7 +37,16 @@ def stored_pages(db: Database, store: RawStore, run_id: str) -> Iterator[Page]:
         yield Page(row["url"], store.get(row["body_sha"]), headers, row["requested_at"], row["body_sha"])
 
 
-def parse_run(db: Database, store: RawStore, source: Source, run_id: str) -> ParseStats:
+@dataclass
+class Parsed:
+    """A run's parse, in memory: rows for the parses table and the observations table."""
+
+    parses: list[list[object]]
+    observations: dict[str, list[object]]
+    stats: ParseStats
+
+
+def parse_stored(db: Database, store: RawStore, source: Source, run_id: str) -> Parsed:
     night = db.scalar("SELECT night FROM runs WHERE run_id = ?", [run_id])
     parses: list[list[object]] = []
     observations: dict[str, list[object]] = {}
@@ -53,14 +64,23 @@ def parse_run(db: Database, store: RawStore, source: Source, run_id: str) -> Par
             observations.setdefault(
                 p.sku, [run_id, night, source.name, *p.columns(), page.sha256, source.parser_version]
             )
+    return Parsed(parses, observations, ParseStats(item_pages, ok, len(observations)))
+
+
+def write_parsed(cur: duckdb.DuckDBPyConnection, run_id: str, parsed: Parsed) -> None:
+    cur.execute("DELETE FROM parses WHERE run_id = ?", [run_id])
+    cur.execute("DELETE FROM observations WHERE run_id = ?", [run_id])
+    if parsed.parses:
+        cur.executemany("INSERT INTO parses VALUES (?, ?, ?, ?, ?, ?, ?)", parsed.parses)
+    if parsed.observations:
+        cur.executemany(
+            "INSERT INTO observations VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            list(parsed.observations.values()),
+        )
+
+
+def parse_run(db: Database, store: RawStore, source: Source, run_id: str) -> ParseStats:
+    parsed = parse_stored(db, store, source, run_id)
     with db.tx() as cur:
-        cur.execute("DELETE FROM parses WHERE run_id = ?", [run_id])
-        cur.execute("DELETE FROM observations WHERE run_id = ?", [run_id])
-        if parses:
-            cur.executemany("INSERT INTO parses VALUES (?, ?, ?, ?, ?, ?, ?)", parses)
-        if observations:
-            cur.executemany(
-                "INSERT INTO observations VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                list(observations.values()),
-            )
-    return ParseStats(item_pages, ok, len(observations))
+        write_parsed(cur, run_id, parsed)
+    return parsed.stats

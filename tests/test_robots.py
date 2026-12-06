@@ -112,4 +112,4 @@ def test_cache_refreshes_after_ttl_and_reports_changes():
     r = cache.for_url("https://e.test/x")
     assert len(calls) == 2
     assert not r.allowed("https://e.test/search") and r.crawl_delay == 5
-    assert changes == [["+ Disallow: /search", "+ Crawl-Delay: 5"]]
+    assert changes == [["+ Disallow: /search", "+ Crawl-delay: 5"]]

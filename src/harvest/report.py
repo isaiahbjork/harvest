@@ -217,19 +217,21 @@ def check_robots(c: Context) -> list[Alert]:
 
 
 def check_parse_rate(c: Context) -> list[Alert]:
-    usual = statistics.fmean(h.parse_rate for h in c.with_rows)
+    """Runs from the first night: a parser that reads nothing needs no baseline to be wrong."""
+    usual = statistics.fmean(h.parse_rate for h in c.with_rows) if c.with_rows else None
     rate = c.now.parse_rate
-    if not c.now.item_pages or rate >= c.drift.parse_rate_min or rate >= usual - 0.05:
+    if not c.now.item_pages or rate >= c.drift.parse_rate_min or (usual is not None and rate >= usual - 0.05):
         return []
     bad = c.now.item_pages - c.now.parsed_ok
     top = c.now.parse_problems[0] if c.now.parse_problems else "no detail"
+    was = f" (usually {usual:.0%})" if usual is not None else ""
     return [
         Alert(
             level="alert",
             code="parse_drop",
             message=(
-                f"Parse rate {rate:.0%} (usually {usual:.0%}): {bad} of {c.now.item_pages} item pages "
-                f"gave no valid rows. Most common: {top}"
+                f"Parse rate {rate:.0%}{was}: {bad} of {c.now.item_pages} item pages gave no valid rows. "
+                f"Most common: {top}"
             ),
         )
     ]
@@ -318,8 +320,8 @@ def check_price(c: Context) -> list[Alert]:
     ]
 
 
-ALWAYS = (check_stopped, check_fetch_errors, check_robots)
-DRIFT = (check_parse_rate, check_fill, check_rows, check_price)
+ALWAYS = (check_stopped, check_fetch_errors, check_robots, check_parse_rate)
+DRIFT = (check_fill, check_rows, check_price)
 
 
 def source_night(db: Database, store: RawStore, source: str, night: date, drift: Drift) -> SourceNight:

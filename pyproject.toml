@@ -47,6 +47,9 @@ extend-exclude = ["examples"]  # recorded model output, kept exactly as it came
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
 
+[tool.ruff.lint.per-file-ignores]
+"src/harvest/site/__init__.py" = ["E501"]  # HTML templates
+
 [tool.mypy]
 python_version = "3.12"
 plugins = ["pydantic.mypy"]

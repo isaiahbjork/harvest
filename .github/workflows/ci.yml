@@ -23,3 +23,5 @@ jobs:
           uv run harvest sample
           uv run harvest reparse pellbrook --since 2026-11-27 --data data/sample
           uv run harvest report --night 2026-11-29 --data data/sample
+      - name: The site builds
+        run: uv run harvest site --out _site

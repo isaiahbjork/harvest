@@ -356,6 +356,50 @@ def _load_dotenv(path: Path) -> None:
             os.environ["ANTHROPIC_API_KEY"] = value.strip().strip("\"'")
 
 
+# publishing ---------------------------------------------------------------------------------------------------
+
+
+@app.command()
+def export(
+    night: Annotated[str, typer.Argument(help="YYYY-MM-DD")],
+    out_dir: Annotated[Path, typer.Option("--out", help="folder for NIGHT.json and NIGHT.md")] = Path("examples/live"),
+    config: ConfigOpt = None,
+    data: DataOpt = None,
+) -> None:
+    """One night as plain files to commit: the report, the fetch log and the rows (no page bodies)."""
+    from .site import snapshot_live
+
+    s = _settings(config)
+    folder = _data(s, data)
+    when = _date(night)
+    sent = _stored_report(folder, when)
+    if sent is None:
+        raise ConfigError(f"no report for {when} in {folder}/reports")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / f"{when}.json").write_text(json.dumps(snapshot_live(folder, when), indent=1, default=str) + "\n")
+    (out_dir / f"{when}.md").write_text(to_markdown(sent))
+    out.print(f"Wrote {out_dir / f'{when}.json'} and {out_dir / f'{when}.md'}")
+
+
+@app.command()
+def site(
+    out_dir: Annotated[Path, typer.Option("--out", help="output folder")] = Path("_site"),
+    sample_data: Annotated[Path, typer.Option("--sample", help="the sample's data folder")] = Path("data/sample"),
+    live: Annotated[Path, typer.Option(help="a night written by `harvest export`")] = Path(
+        "examples/live/2026-12-06.json"
+    ),
+    assist_dir: Annotated[Path, typer.Option("--assist", help="recorded assist runs")] = Path("examples/assist"),
+    base_url: Annotated[str, typer.Option(help="where the site is served")] = "https://isaiahbjork.github.io/harvest/",
+    config: ConfigOpt = None,
+) -> None:
+    """The static site on GitHub Pages: the sample's reports, the reparse, the live night and the assist runs."""
+    from .site import build
+
+    s = _settings(config)
+    written = build(sample_data, live, assist_dir, s.sources_dir, out_dir, base_url, s.drift)
+    out.print(f"Wrote {len(written)} pages to {out_dir}/")
+
+
 # the sample -------------------------------------------------------------------------------------------------
 
 

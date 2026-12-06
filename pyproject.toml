@@ -42,7 +42,7 @@ filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]
 [tool.ruff]
 line-length = 120
 target-version = "py312"
-extend-exclude = ["examples"]  # recorded model output, kept exactly as it came
+extend-exclude = ["examples", "docs"]  # recorded model output, kept exactly as it came; prose
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]

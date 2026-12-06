@@ -1,0 +1,78 @@
+"""Clocks and the per-host gate: one request at a time per host, with a pause between them."""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections import defaultdict
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
+from typing import Protocol
+
+
+class Clock(Protocol):
+    def now(self) -> datetime: ...
+    def sleep(self, seconds: float) -> None: ...
+
+
+class RealClock:
+    def now(self) -> datetime:
+        return datetime.now(UTC)
+
+    def sleep(self, seconds: float) -> None:
+        if seconds > 0:
+            time.sleep(seconds)
+
+
+class VirtualClock:
+    """Time that moves only when something waits. The sample runs fourteen nights at the real delays,
+    and their logs carry the times a real night would have, in a few seconds of wall time."""
+
+    def __init__(self, start: datetime) -> None:
+        self._t = start
+
+    def now(self) -> datetime:
+        return self._t
+
+    def sleep(self, seconds: float) -> None:
+        if seconds > 0:
+            self._t += timedelta(seconds=seconds)
+
+    advance = sleep
+
+
+class HostGate:
+    """Serializes requests per host. A request may start only `delay` seconds after the previous response
+    from that host ended, or after a time the host asked for (Retry-After)."""
+
+    def __init__(self, clock: Clock) -> None:
+        self._clock = clock
+        self._locks: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
+        self._next: dict[str, datetime] = {}
+        self._guard = threading.Lock()
+
+    def _lock(self, host: str) -> threading.Lock:
+        with self._guard:
+            return self._locks[host]
+
+    @contextmanager
+    def slot(self, host: str, delay: float) -> Iterator[float]:
+        """Yields the seconds waited before the request could start."""
+        with self._lock(host):
+            ready = self._next.get(host)
+            waited = 0.0
+            if ready is not None:
+                waited = max(0.0, (ready - self._clock.now()).total_seconds())
+                self._clock.sleep(waited)
+            try:
+                yield waited
+            finally:
+                after = self._clock.now() + timedelta(seconds=delay)
+                self._next[host] = max(after, self._next.get(host, after))
+
+    def hold(self, host: str, seconds: float) -> None:
+        """Push the host's next allowed request out, e.g. for a Retry-After."""
+        until = self._clock.now() + timedelta(seconds=seconds)
+        with self._guard:
+            self._next[host] = max(until, self._next.get(host, until))

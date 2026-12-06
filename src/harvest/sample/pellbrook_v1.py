@@ -1,14 +1,32 @@
-"""The Pellbrook parser as it was before Pellbrook's Nov 27 redesign (PARSER_VERSION 1).
+"""Pellbrook Fasteners: plain HTML. Category pages list parts; each part has its own page with a spec table."""
 
-The sample's fourteen nights run with this parser, because it is the one that was in place. The fixed one,
-sources/pellbrook.py, is what `harvest reparse` runs afterwards. `git diff --no-index` between the two files
-is the whole fix.
-"""
+# This is sources/pellbrook.py as it was before Pellbrook's Nov 27 redesign, kept so the sample can run the
+# module that was in place those nights (see harvest/sample/run.py).
+
+import re
 
 from harvest.extract import attr, availability, money, text
 from harvest.page import Page
 
+NAME = "pellbrook"
+HOSTS = {"pellbrook.test"}
+SEEDS = ["https://pellbrook.test/catalog/"]
 PARSER_VERSION = 1
+
+ITEM = re.compile(r"^https://pellbrook\.test/p/[\w-]+$")
+
+
+def is_item(url: str) -> bool:
+    return bool(ITEM.match(url))
+
+
+def links(page: Page):
+    if is_item(page.url):
+        return
+    for a in page.tree.css("main a[href]"):
+        href = a.attributes.get("href") or ""
+        if href.startswith(("/catalog/", "/p/", "?page=")):
+            yield href
 
 
 def parse(page: Page):

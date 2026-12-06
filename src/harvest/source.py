@@ -106,11 +106,21 @@ def load(name: str, sources_dir: Path) -> Source:
     if not path.exists():
         found = sorted(p.stem for p in sources_dir.glob("*.py") if not p.stem.startswith("_"))
         raise SourceError(f"no source {name!r} in {sources_dir}/ (found: {', '.join(found) or 'none'})")
-    spec = importlib.util.spec_from_file_location(f"harvest_sources.{name}", path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    source = from_module(module, path)
+    source = load_file(path)
     if source.name != name:
         raise SourceError(f"{path}: NAME is {source.name!r} but the file is {name}.py")
     return source
+
+
+def load_file(path: Path) -> Source:
+    """A source module from any path, e.g. a draft in drafts/ that is not installed yet."""
+    if not path.is_file():
+        raise SourceError(f"{path}: file not found")
+    spec = importlib.util.spec_from_file_location(f"harvest_sources.{path.stem}", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+    except SyntaxError as e:
+        raise SourceError(f"{path}:{e.lineno}: {e.msg}") from None
+    return from_module(module, path)

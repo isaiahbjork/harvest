@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
@@ -14,13 +15,14 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from .assist import AssistError
 from .config import ConfigError, Settings, load
 from .crawl import RunExists, RunResult, crawl
 from .db import Database
 from .politeness import HostGate, RealClock
 from .reparse import reparse as do_reparse
 from .report import NightReport, night_report, to_markdown
-from .source import SourceError
+from .source import SourceError, load_file
 from .source import load as load_source
 from .store import RawStore
 
@@ -177,13 +179,22 @@ def reparse(
     since: Annotated[str, typer.Option(help="first night to re-parse, YYYY-MM-DD")],
     until: Annotated[str | None, typer.Option(help="last night (default: the latest)")] = None,
     dry_run: Annotated[bool, typer.Option(help="show the diff, change nothing")] = False,
+    module: Annotated[
+        Path | None, typer.Option(help="try a module outside sources/, e.g. a draft; always a dry run")
+    ] = None,
     show: Annotated[int, typer.Option(help="changes to list")] = 8,
     config: ConfigOpt = None,
     data: DataOpt = None,
 ) -> None:
     """Run the source's current parser over pages already stored. Nothing is fetched."""
     s = _settings(config)
-    src = load_source(source, s.sources_dir)
+    if module is not None:
+        src = load_file(module)
+        if src.name != source:
+            raise ConfigError(f"{module}: NAME is {src.name!r}, not {source!r}")
+        dry_run = True  # only modules in sources/ write rows
+    else:
+        src = load_source(source, s.sources_dir)
     folder = _data(s, data)
     db, store = _open(folder)
     first = _date(since, "--since")
@@ -208,7 +219,8 @@ def reparse(
         for c in r.changes[:show]:
             out.print(f"  {c.night}  {c.sku:<16} {c.field:<13} {c.old or '(empty)':>10} -> {c.new or '(empty)'}")
     if dry_run:
-        out.print("[yellow]dry run: nothing written[/]")
+        why = f" ({module} is not in sources/)" if module else ""
+        out.print(f"[yellow]dry run: nothing written{why}[/]")
         return
     out.print(f"[green]saved as reparse #{r.reparse_id}[/]")
     for n in r.nights:
@@ -230,10 +242,9 @@ def _nights(db: Database, source: str, since: date, until: str | None) -> list[d
 
 def _stored_level(data: Path, night: date, source: str) -> str | None:
     """The level a source had in the report as it was sent that morning."""
-    path = data / "reports" / f"{night}.json"
-    if not path.exists():
+    sent = _stored_report(data, night)
+    if sent is None:
         return None
-    sent = NightReport.model_validate_json(path.read_text())
     return next((s.level for s in sent.sources if s.source == source), None)
 
 
@@ -279,6 +290,72 @@ def serve(
     uvicorn.run(create_app(folder, s.drift), host=host, port=port)
 
 
+# Claude, off the nightly path --------------------------------------------------------------------------------
+
+
+@app.command("assist")
+def assist_cmd(
+    source: Annotated[str, typer.Argument(help="a module name in sources/")],
+    night: Annotated[str, typer.Option(help="the night whose report and pages Claude reads, YYYY-MM-DD")],
+    module: Annotated[Path | None, typer.Option(help="the module that ran (default: sources/SOURCE.py)")] = None,
+    pages: Annotated[int, typer.Option(min=1, max=6, help="stored item pages to show")] = 3,
+    model: Annotated[str, typer.Option(help="Claude model")] = "claude-sonnet-5-5",
+    out_dir: Annotated[Path, typer.Option("--out", help="where the draft goes")] = Path("drafts"),
+    config: ConfigOpt = None,
+    data: DataOpt = None,
+) -> None:
+    """Ask Claude to explain a night's alert and draft the parser fix (or a first parser for a new source).
+    One API call. It writes drafts/ and installs nothing."""
+    from .assist import Claude, assist
+
+    s = _settings(config)
+    folder = _data(s, data)
+    src = load_file(module) if module else load_source(source, s.sources_dir)
+    if src.name != source:
+        raise ConfigError(f"{module}: NAME is {src.name!r}, not {source!r}")
+    db, store = _open(folder, read_only=True)
+    when = _date(night)
+    sent = _stored_report(folder, when)
+    rep = sent if sent is not None else night_report(db, store, when, s.drift, datetime.now(UTC))
+    mine = next((x for x in rep.sources if x.source == source), None)
+    if mine is None:
+        raise ConfigError(f"no run of {source} on {when}")
+    _load_dotenv(Path(".env"))
+    out.print(f"Asking {model} about {source} on {when} ({len(mine.alerts)} alerts, up to {pages} pages)...")
+    assert src.path is not None
+    d, r = assist(
+        source=src,
+        module_text=src.path.read_text(),
+        report=mine,
+        db=db,
+        store=store,
+        model=Claude(model),
+        out_dir=out_dir,
+        pages=pages,
+    )
+    spent = f"${r.cost_usd:.4f}" if r.cost_usd is not None else "cost unknown"
+    out.print(f"{r.model}: {r.input_tokens:,} tokens in, {r.output_tokens:,} out, {spent}")
+    for w in d.warnings:
+        out.print(f"  [yellow]check:[/] {w}")
+    out.print(f"Wrote {d.notes}, {d.module} and {d.record}. Nothing is installed. Next:")
+    out.print(f"  harvest reparse {source} --since {when} --module {d.module} --data {folder}")
+
+
+def _stored_report(data: Path, night: date) -> NightReport | None:
+    path = data / "reports" / f"{night}.json"
+    return NightReport.model_validate_json(path.read_text()) if path.exists() else None
+
+
+def _load_dotenv(path: Path) -> None:
+    """ANTHROPIC_API_KEY from .env, unless the environment already has it. Nothing else is read."""
+    if os.environ.get("ANTHROPIC_API_KEY") or not path.exists():
+        return
+    for line in path.read_text().splitlines():
+        key, _, value = line.partition("=")
+        if key.strip() == "ANTHROPIC_API_KEY" and value.strip():
+            os.environ["ANTHROPIC_API_KEY"] = value.strip().strip("\"'")
+
+
 # the sample -------------------------------------------------------------------------------------------------
 
 
@@ -308,7 +385,8 @@ def sample(
         f"Rows match the sample sites on {correct / cells:.2%} of cells. Reports: {data}/reports/"
     )
     out.print(
-        f"The fix for the Nov 27 redesign is sources/pellbrook.py (parser v2). Apply it to the stored pages:\n"
+        "Pellbrook ran with src/harvest/sample/pellbrook_v1.py. The fix for its Nov 27 redesign is "
+        "sources/pellbrook.py (parser v2). Apply it to the stored pages:\n"
         f"  harvest reparse pellbrook --since 2026-11-27 --data {data}"
     )
 
@@ -327,6 +405,6 @@ def sample_sites(
 def main() -> None:
     try:
         app()
-    except (ConfigError, SourceError, RunExists, ValueError, KeyError) as e:
+    except (ConfigError, SourceError, RunExists, AssistError, ValueError, KeyError) as e:
         err.print(f"[red]error:[/] {e}")
         sys.exit(2)

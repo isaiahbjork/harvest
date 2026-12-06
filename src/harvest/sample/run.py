@@ -1,12 +1,12 @@
 """Fourteen nights over the three sample sites, at the real politeness settings, on a virtual clock.
 
-Pellbrook is crawled with the parser it had before its redesign (pellbrook_v1.py), because that is what
-would have run those nights. Afterwards `harvest reparse pellbrook --since 2026-11-27` applies the fix.
+Pellbrook is crawled with the module it had before its redesign (pellbrook_v1.py), because that is what
+would have run those nights. Afterwards `harvest reparse pellbrook --since 2026-11-27` applies the fix, and
+`git diff --no-index src/harvest/sample/pellbrook_v1.py sources/pellbrook.py` is the whole of it.
 """
 
 from __future__ import annotations
 
-import dataclasses
 import json
 from collections.abc import Callable
 from datetime import UTC, date, datetime, time
@@ -20,19 +20,20 @@ from ..crawl import RunResult, crawl
 from ..db import Database
 from ..politeness import VirtualClock
 from ..report import NightReport, night_report, to_markdown
-from ..source import Source, load
+from ..source import Source, from_module, load
 from ..store import RawStore
 from . import pellbrook_v1
 from .sites import SampleSites
 from .world import NIGHTS, truth
 
 SOURCES = ("pellbrook", "quarrystone", "ferrowind")
+V1_PATH = Path(pellbrook_v1.__file__)
 
 
 def sample_sources(sources_dir: Path, current_pellbrook: bool = False) -> list[Source]:
     out = [load(name, sources_dir) for name in SOURCES]
     if not current_pellbrook:
-        out[0] = dataclasses.replace(out[0], parse=pellbrook_v1.parse, parser_version=pellbrook_v1.PARSER_VERSION)
+        out[0] = from_module(pellbrook_v1, V1_PATH)
     return out
 
 

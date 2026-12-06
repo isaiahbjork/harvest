@@ -207,8 +207,10 @@ dependencies = [
     { name = "fastapi" },
     { name = "httpx" },
     { name = "pydantic" },
+    { name = "rich" },
     { name = "selectolax" },
     { name = "typer" },
+    { name = "uvicorn" },
     { name = "zstandard" },
 ]
 
@@ -222,7 +224,6 @@ dev = [
     { name = "mypy" },
     { name = "pytest" },
     { name = "ruff" },
-    { name = "uvicorn" },
 ]
 
 [package.metadata]
@@ -232,8 +233,10 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "pydantic", specifier = ">=2.8" },
+    { name = "rich", specifier = ">=13" },
     { name = "selectolax", specifier = ">=1.0" },
     { name = "typer", specifier = ">=0.12" },
+    { name = "uvicorn", specifier = ">=0.30" },
     { name = "zstandard", specifier = ">=0.23" },
 ]
 provides-extras = ["assist"]
@@ -243,7 +246,6 @@ dev = [
     { name = "mypy", specifier = ">=1.11" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "ruff", specifier = ">=0.6" },
-    { name = "uvicorn", specifier = ">=0.30" },
 ]
 
 [[package]]

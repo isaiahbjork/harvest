@@ -2,7 +2,7 @@
  "night": "2026-12-06",
  "report": {
   "night": "2026-12-06",
-  "generated_at": "2026-12-06T19:24:30.027402Z",
+  "generated_at": "2026-12-06T19:55:27.339045Z",
   "sources": [
    {
     "source": "hearthwood",
@@ -11,16 +11,16 @@
     "status": "complete",
     "stop_reason": null,
     "pages_left": 0,
-    "started_at": "2026-12-06T12:23:48.690090-07:00",
-    "finished_at": "2026-12-06T12:24:29.969627-07:00",
-    "seconds": 41.279537,
+    "started_at": "2026-12-06T12:54:46.098216-07:00",
+    "finished_at": "2026-12-06T12:55:27.321016-07:00",
+    "seconds": 41.2228,
     "requests": 12,
     "fetched": 12,
     "not_modified": 0,
     "failed": 0,
     "gone": 0,
     "robots_skipped": 0,
-    "kilobytes": 877.4,
+    "kilobytes": 868.5,
     "item_pages": 11,
     "parsed_ok": 11,
     "parse_rate": 1.0,
@@ -60,16 +60,16 @@
     "status": "complete",
     "stop_reason": null,
     "pages_left": 0,
-    "started_at": "2026-12-06T12:23:48.711607-07:00",
-    "finished_at": "2026-12-06T12:24:19.164349-07:00",
-    "seconds": 30.452742,
+    "started_at": "2026-12-06T12:54:46.099506-07:00",
+    "finished_at": "2026-12-06T12:55:14.362987-07:00",
+    "seconds": 28.263481,
     "requests": 7,
     "fetched": 7,
     "not_modified": 0,
     "failed": 0,
     "gone": 0,
     "robots_skipped": 0,
-    "kilobytes": 669.2,
+    "kilobytes": 678.1,
     "item_pages": 6,
     "parsed_ok": 6,
     "parse_rate": 1.0,
@@ -106,7 +106,7 @@
  },
  "fetches": [
   {
-   "source": "hearthwood",
+   "source": "signal_loss",
    "seq": 1,
    "url": "https://isaiahbjork.github.io/robots.txt",
    "kind": "robots",
@@ -115,25 +115,12 @@
    "bytes": 9115,
    "attempts": 1,
    "waited_s": 0.0,
-   "requested_at": "2026-12-06T19:23:48.704800+00:00",
-   "user_agent": "harvest/0.1"
-  },
-  {
-   "source": "hearthwood",
-   "seq": 2,
-   "url": "https://isaiahbjork.github.io/hearthwood-coffee/collections/all.html",
-   "kind": "page",
-   "status": 200,
-   "outcome": "ok",
-   "bytes": 62006,
-   "attempts": 1,
-   "waited_s": 2.0,
-   "requested_at": "2026-12-06T19:23:51.042971+00:00",
-   "user_agent": "harvest/0.1"
+   "requested_at": "2026-12-06T19:54:46.106884+00:00",
+   "user_agent": "harvest/0.1 (+https://github.com/isaiahbjork/harvest)"
   },
   {
    "source": "signal_loss",
-   "seq": 1,
+   "seq": 2,
    "url": "https://isaiahbjork.github.io/signal-loss/shop.html",
    "kind": "page",
    "status": 200,
@@ -141,25 +128,25 @@
    "bytes": 101190,
    "attempts": 1,
    "waited_s": 2.0,
-   "requested_at": "2026-12-06T19:23:53.199583+00:00",
-   "user_agent": "harvest/0.1"
+   "requested_at": "2026-12-06T19:54:48.304142+00:00",
+   "user_agent": "harvest/0.1 (+https://github.com/isaiahbjork/harvest)"
   },
   {
    "source": "hearthwood",
-   "seq": 3,
-   "url": "https://isaiahbjork.github.io/hearthwood-coffee/products/pour-over-kit.html",
+   "seq": 1,
+   "url": "https://isaiahbjork.github.io/hearthwood-coffee/collections/all.html",
    "kind": "page",
    "status": 200,
    "outcome": "ok",
-   "bytes": 74996,
+   "bytes": 62006,
    "attempts": 1,
    "waited_s": 2.0,
-   "requested_at": "2026-12-06T19:23:55.361208+00:00",
-   "user_agent": "harvest/0.1"
+   "requested_at": "2026-12-06T19:54:50.537509+00:00",
+   "user_agent": "harvest/0.1 (+https://github.com/isaiahbjork/harvest)"
   },
   {
    "source": "signal_loss",
-   "seq": 2,
+   "seq": 3,
    "url": "https://isaiahbjork.github.io/signal-loss/products/dead-air-hoodie.html",
    "kind": "page",
    "status": 200,
@@ -167,25 +154,25 @@
    "bytes": 98416,
    "attempts": 1,
    "waited_s": 2.0,
-   "requested_at": "2026-12-06T19:23:57.515032+00:00",
-   "user_agent": "harvest/0.1"
+   "requested_at": "2026-12-06T19:54:52.685607+00:00",
+   "user_agent": "harvest/0.1 (+https://github.com/isaiahbjork/harvest)"
   },
   {
    "source": "hearthwood",
-   "seq": 4,
-   "url": "https://isaiahbjork.github.io/hearthwood-coffee/products/ethiopia-guji-hambela.html",
+   "seq": 2,
+   "url": "https://isaiahbjork.github.io/hearthwood-coffee/products/pour-over-kit.html",
    "kind": "page",
    "status": 200,
    "outcome": "ok",
-   "bytes": 87266,
+   "bytes": 74996,
    "attempts": 1,
    "waited_s": 2.0,
-   "requested_at": "2026-12-06T19:23:59.674092+00:00",
-   "user_agent": "harvest/0.1"
+   "requested_at": "2026-12-06T19:54:54.839343+00:00",
+   "user_agent": "harvest/0.1 (+https://github.com/isaiahbjork/harvest)"
   },
   {
    "source": "signal_loss",
-   "seq": 3,
+   "seq": 4,
    "url": "https://isaiahbjork.github.io/signal-loss/products/test-pattern-tee.html",
    "kind": "page",
    "status": 200,
@@ -193,25 +180,25 @@
    "bytes": 98009,
    "attempts": 1,
    "waited_s": 2.0,
-   "requested_at": "2026-12-06T19:24:01.900648+00:00",
-   "user_agent": "harvest/0.1"
+   "requested_at": "2026-12-06T19:54:56.978721+00:00",
+   "user_agent": "harvest/0.1 (+https://github.com/isaiahbjork/harvest)"
   },
   {
    "source": "hearthwood",
-   "seq": 5,
-   "url": "https://isaiahbjork.github.io/hearthwood-coffee/products/kenya-nyeri-gatomboya.html",
+   "seq": 3,
+   "url": "https://isaiahbjork.github.io/hearthwood-coffee/products/ethiopia-guji-hambela.html",
    "kind": "page",
    "status": 200,
    "outcome": "ok",
-   "bytes": 86794,
+   "bytes": 87266,
    "attempts": 1,
    "waited_s": 2.0,
-   "requested_at": "2026-12-06T19:24:04.100732+00:00",
-   "user_agent": "harvest/0.1"
+   "requested_at": "2026-12-06T19:54:59.108340+00:00",
+   "user_agent": "harvest/0.1 (+https://github.com/isaiahbjork/harvest)"
   },
   {
    "source": "signal_loss",
-   "seq": 4,
+   "seq": 5,
    "url": "https://isaiahbjork.github.io/signal-loss/products/off-air-work-jacket.html",
    "kind": "page",
    "status": 200,
@@ -219,25 +206,25 @@
    "bytes": 98234,
    "attempts": 1,
    "waited_s": 2.0,
-   "requested_at": "2026-12-06T19:24:06.240019+00:00",
-   "user_agent": "harvest/0.1"
+   "requested_at": "2026-12-06T19:55:01.245564+00:00",
+   "user_agent": "harvest/0.1 (+https://github.com/isaiahbjork/harvest)"
   },
   {
    "source": "hearthwood",
-   "seq": 6,
-   "url": "https://isaiahbjork.github.io/hearthwood-coffee/products/colombia-huila-el-mirador.html",
+   "seq": 4,
+   "url": "https://isaiahbjork.github.io/hearthwood-coffee/products/kenya-nyeri-gatomboya.html",
    "kind": "page",
    "status": 200,
    "outcome": "ok",
-   "bytes": 87544,
+   "bytes": 86794,
    "attempts": 1,
    "waited_s": 2.0,
-   "requested_at": "2026-12-06T19:24:08.397428+00:00",
-   "user_agent": "harvest/0.1"
+   "requested_at": "2026-12-06T19:55:03.387657+00:00",
+   "user_agent": "harvest/0.1 (+https://github.com/isaiahbjork/harvest)"
   },
   {
    "source": "signal_loss",
-   "seq": 5,
+   "seq": 6,
    "url": "https://isaiahbjork.github.io/signal-loss/products/carrier-wave-cargo.html",
    "kind": "page",
    "status": 200,
@@ -245,25 +232,25 @@
    "bytes": 97862,
    "attempts": 1,
    "waited_s": 2.0,
-   "requested_at": "2026-12-06T19:24:10.518734+00:00",
-   "user_agent": "harvest/0.1"
+   "requested_at": "2026-12-06T19:55:05.610393+00:00",
+   "user_agent": "harvest/0.1 (+https://github.com/isaiahbjork/harvest)"
   },
   {
    "source": "hearthwood",
-   "seq": 7,
-   "url": "https://isaiahbjork.github.io/hearthwood-coffee/products/guatemala-huehuetenango.html",
+   "seq": 5,
+   "url": "https://isaiahbjork.github.io/hearthwood-coffee/products/colombia-huila-el-mirador.html",
    "kind": "page",
    "status": 200,
    "outcome": "ok",
-   "bytes": 87077,
+   "bytes": 87544,
    "attempts": 1,
    "waited_s": 2.0,
-   "requested_at": "2026-12-06T19:24:12.658345+00:00",
-   "user_agent": "harvest/0.1"
+   "requested_at": "2026-12-06T19:55:07.814097+00:00",
+   "user_agent": "harvest/0.1 (+https://github.com/isaiahbjork/harvest)"
   },
   {
    "source": "signal_loss",
-   "seq": 6,
+   "seq": 7,
    "url": "https://isaiahbjork.github.io/signal-loss/products/313-khz-beanie.html",
    "kind": "page",
    "status": 200,
@@ -271,25 +258,25 @@
    "bytes": 93400,
    "attempts": 1,
    "waited_s": 2.0,
-   "requested_at": "2026-12-06T19:24:14.775592+00:00",
-   "user_agent": "harvest/0.1"
+   "requested_at": "2026-12-06T19:55:09.936828+00:00",
+   "user_agent": "harvest/0.1 (+https://github.com/isaiahbjork/harvest)"
   },
   {
    "source": "hearthwood",
-   "seq": 8,
-   "url": "https://isaiahbjork.github.io/hearthwood-coffee/products/hearthside-house-blend.html",
+   "seq": 6,
+   "url": "https://isaiahbjork.github.io/hearthwood-coffee/products/guatemala-huehuetenango.html",
    "kind": "page",
    "status": 200,
    "outcome": "ok",
-   "bytes": 87009,
+   "bytes": 87077,
    "attempts": 1,
    "waited_s": 2.0,
-   "requested_at": "2026-12-06T19:24:16.904650+00:00",
-   "user_agent": "harvest/0.1"
+   "requested_at": "2026-12-06T19:55:12.060671+00:00",
+   "user_agent": "harvest/0.1 (+https://github.com/isaiahbjork/harvest)"
   },
   {
    "source": "signal_loss",
-   "seq": 7,
+   "seq": 8,
    "url": "https://isaiahbjork.github.io/signal-loss/products/station-id-long-sleeve.html",
    "kind": "page",
    "status": 200,
@@ -297,12 +284,25 @@
    "bytes": 98167,
    "attempts": 1,
    "waited_s": 2.0,
-   "requested_at": "2026-12-06T19:24:19.025556+00:00",
-   "user_agent": "harvest/0.1"
+   "requested_at": "2026-12-06T19:55:14.211289+00:00",
+   "user_agent": "harvest/0.1 (+https://github.com/isaiahbjork/harvest)"
   },
   {
    "source": "hearthwood",
-   "seq": 9,
+   "seq": 7,
+   "url": "https://isaiahbjork.github.io/hearthwood-coffee/products/hearthside-house-blend.html",
+   "kind": "page",
+   "status": 200,
+   "outcome": "ok",
+   "bytes": 87009,
+   "attempts": 1,
+   "waited_s": 2.0,
+   "requested_at": "2026-12-06T19:55:16.369495+00:00",
+   "user_agent": "harvest/0.1 (+https://github.com/isaiahbjork/harvest)"
+  },
+  {
+   "source": "hearthwood",
+   "seq": 8,
    "url": "https://isaiahbjork.github.io/hearthwood-coffee/products/tasting-flight.html",
    "kind": "page",
    "status": 200,
@@ -310,60 +310,60 @@
    "bytes": 64640,
    "attempts": 1,
    "waited_s": 2.0,
-   "requested_at": "2026-12-06T19:24:21.165853+00:00",
-   "user_agent": "harvest/0.1"
+   "requested_at": "2026-12-06T19:55:18.502466+00:00",
+   "user_agent": "harvest/0.1 (+https://github.com/isaiahbjork/harvest)"
   },
   {
    "source": "hearthwood",
-   "seq": 10,
+   "seq": 9,
    "url": "https://isaiahbjork.github.io/hearthwood-coffee/products/hand-burr-grinder.html",
    "kind": "page",
    "status": 200,
    "outcome": "ok",
    "bytes": 62820,
    "attempts": 1,
-   "waited_s": 1.99,
-   "requested_at": "2026-12-06T19:24:23.285459+00:00",
-   "user_agent": "harvest/0.1"
+   "waited_s": 2.0,
+   "requested_at": "2026-12-06T19:55:20.723324+00:00",
+   "user_agent": "harvest/0.1 (+https://github.com/isaiahbjork/harvest)"
   },
   {
    "source": "hearthwood",
-   "seq": 11,
+   "seq": 10,
    "url": "https://isaiahbjork.github.io/hearthwood-coffee/products/cone-filters.html",
    "kind": "page",
    "status": 200,
    "outcome": "ok",
    "bytes": 63162,
    "attempts": 1,
-   "waited_s": 1.96,
-   "requested_at": "2026-12-06T19:24:25.496041+00:00",
-   "user_agent": "harvest/0.1"
+   "waited_s": 2.0,
+   "requested_at": "2026-12-06T19:55:22.913624+00:00",
+   "user_agent": "harvest/0.1 (+https://github.com/isaiahbjork/harvest)"
   },
   {
    "source": "hearthwood",
-   "seq": 12,
+   "seq": 11,
    "url": "https://isaiahbjork.github.io/hearthwood-coffee/products/stoneware-mug.html",
    "kind": "page",
    "status": 200,
    "outcome": "ok",
    "bytes": 62604,
    "attempts": 1,
-   "waited_s": 1.99,
-   "requested_at": "2026-12-06T19:24:27.748115+00:00",
-   "user_agent": "harvest/0.1"
+   "waited_s": 2.0,
+   "requested_at": "2026-12-06T19:55:25.111728+00:00",
+   "user_agent": "harvest/0.1 (+https://github.com/isaiahbjork/harvest)"
   },
   {
    "source": "hearthwood",
-   "seq": 13,
+   "seq": 12,
    "url": "https://isaiahbjork.github.io/hearthwood-coffee/products/roasters-choice-sample.html",
    "kind": "page",
    "status": 200,
    "outcome": "ok",
    "bytes": 63431,
    "attempts": 1,
-   "waited_s": 1.99,
-   "requested_at": "2026-12-06T19:24:29.855589+00:00",
-   "user_agent": "harvest/0.1"
+   "waited_s": 2.0,
+   "requested_at": "2026-12-06T19:55:27.215116+00:00",
+   "user_agent": "harvest/0.1 (+https://github.com/isaiahbjork/harvest)"
   }
  ],
  "rows": [

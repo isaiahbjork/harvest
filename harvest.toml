@@ -8,7 +8,7 @@ sources = ["hearthwood", "signal_loss"]
 
 [politeness]
 user_agent = "harvest/0.1"
-# contact = "https://example.com/crawler"   # sent as "harvest/0.1 (+https://example.com/crawler)"
+contact = "https://github.com/isaiahbjork/harvest"   # sent as "harvest/0.1 (+https://github.com/isaiahbjork/harvest)"
 min_delay_s = 2.0
 max_attempts = 3
 max_wait_s = 600

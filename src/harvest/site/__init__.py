@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from ..config import Drift
+from ..contract import price_text
 from ..db import Database
 from ..report import LEVELS, NightReport, SourceNight, night_report
 from ..sample.run import V1_PATH, accuracy_table, morning
@@ -213,7 +214,7 @@ def snapshot_live(data: Path, night: date) -> dict[str, Any]:
     for f in fetches:
         f["requested_at"] = f["requested_at"].astimezone(UTC).isoformat()
     for r in rows:
-        r["price"] = str(r["price"]) if r["price"] is not None else None
+        r["price"] = price_text(r["price"])
     return {"night": str(night), "report": json.loads(sent.model_dump_json()), "fetches": fetches, "rows": rows}
 
 
@@ -580,7 +581,7 @@ ${rec["cost_usd"]:.4f} · {h(rec["requested_at"][:10])}</p>
 <section class="head">
   <div>
     <p class="label">Recorded runs · Claude Sonnet 5.5 · ${spent:.2f} for both</p>
-    <h1>Claude writes the parser. Code runs it.</h1>
+    <h1>Claude drafts parsers, off the nightly path</h1>
     <p>The nightly crawl never calls a model: parsers are plain Python with tests. <code>harvest assist</code> is for the
     person who maintains them. It shows Claude the night's report, a few stored pages (with their previous versions when
     a layout changed) and the module that ran, and writes a draft to <code>drafts/</code>. Nothing is installed:
@@ -659,8 +660,11 @@ CONTEXT = {
 SCORES = {
     "pellbrook": "Over all 14 nights, 1,466 stored pages: <strong>0 cells differ</strong> from the hand-written fix, "
     "on the old layout, the mixed night and the new one. It reads stock from the badge's class, as the hand-written "
-    "fix does, and falls back to the badge text for a class it had not seen.",
+    "fix does, and falls back to the badge text for a class it had not seen. One thing its explanation gets wrong: "
+    "it guesses the 40% of rows still filled were not recrawled yet. They had been; those categories still had the "
+    "old layout, because the redesign reached three of seven categories first.",
     "signal_loss": "Over the 6 stored product pages of the live crawl: <strong>0 cells differ</strong> from the "
     "hand-written parser. It reads the JSON-LD, falls back to the page's markup, and leaves category empty because "
-    "the pages state none. Two lines in it do nothing; a reviewer would delete them.",
+    "the pages state none. What a reviewer would change: it drops a price that has no currency instead of letting "
+    "the contract reject the row, and two of its lines do nothing.",
 }

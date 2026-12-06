@@ -43,6 +43,12 @@ def h(x: Any) -> str:
     return html.escape("" if x is None else str(x))
 
 
+def a(x: str) -> str:
+    """For meta content: apostrophes stay as they are, because link previews (Upwork's among them) show an
+    escaped one as &#x27;."""
+    return html.escape(x, quote=False).replace('"', "&quot;")
+
+
 def n(x: Any) -> str:
     return f"{int(x):,}"
 
@@ -65,19 +71,19 @@ def page(name: str, title: str, desc: str, body: str, base_url: str, current: st
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{h(title)}</title>
-<meta name="description" content="{h(desc)}">
+<meta name="description" content="{a(desc)}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="harvest">
-<meta property="og:title" content="{h(title)}">
-<meta property="og:description" content="{h(desc)}">
-<meta property="og:url" content="{h(og + name)}">
+<meta property="og:title" content="{a(title)}">
+<meta property="og:description" content="{a(desc)}">
+<meta property="og:url" content="{a(og + ("" if name == "index.html" else name))}">
 <meta property="og:image" content="{h(og)}og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="harvest: a polite nightly crawler with a morning health report. Signed Isaiah Bjorklund.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="{h(title)}">
-<meta name="twitter:description" content="{h(desc)}">
+<meta name="twitter:title" content="{a(title)}">
+<meta name="twitter:description" content="{a(desc)}">
 <meta name="twitter:image" content="{h(og)}og.png">
 <meta name="author" content="Isaiah Bjorklund">
 <link rel="icon" href="data:image/svg+xml,{h(MARK.replace('"', "'").replace("#", "%23"))}">
@@ -302,9 +308,9 @@ def index_page(s: Sample, base_url: str) -> str:
     return page(
         "index.html",
         "harvest · fourteen morning reports",
-        f"A polite nightly crawler's morning health reports over 14 nights of sample data: a robots.txt change, a 503, "
-        f"and a redesign that emptied prices, fixed by a reparse of stored pages. Rows match the sites on "
-        f"{pct(after, 2)} of cells.",
+        "A polite nightly crawler with a morning health report, over 14 nights of sample data: a robots.txt change, "
+        "a 503, and a redesign that emptied prices for three nights, fixed by re-parsing the stored pages "
+        f"({pct(before, 2)} of cells right before the fix, {pct(after, 2)} after) without fetching again.",
         body,
         base_url,
     )

@@ -1,4 +1,4 @@
-"""The three sample sites, served in-process through an httpx transport (and over HTTP by `harvest sample serve`).
+"""The three sample sites, served in-process through an httpx transport (and over HTTP by `harvest sample-sites`).
 
 - pellbrook.test   plain HTML: category pages, product pages, a spec table. ETag / If-None-Match.
 - quarrystone.test product pages with JSON-LD, found through sitemap.xml. Last-Modified / If-Modified-Since.

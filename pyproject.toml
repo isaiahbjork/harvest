@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
-harvest = "harvest.cli:app"
+harvest = "harvest.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8.3", "ruff>=0.6", "mypy>=1.11", "uvicorn>=0.30"]

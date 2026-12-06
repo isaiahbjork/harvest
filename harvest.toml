@@ -1,0 +1,18 @@
+# harvest settings. Every key has a default (src/harvest/config.py); this file lists what differs.
+
+data_dir = "data"
+sources_dir = "sources"
+
+# `harvest nightly` crawls these. Both are storefronts on GitHub Pages built by this repo's author.
+sources = ["hearthwood", "signal_loss"]
+
+[politeness]
+user_agent = "harvest/0.1"
+# contact = "https://example.com/crawler"   # sent as "harvest/0.1 (+https://example.com/crawler)"
+min_delay_s = 2.0
+max_attempts = 3
+max_wait_s = 600
+
+[drift]
+window_nights = 7
+fill_drop_points = 20

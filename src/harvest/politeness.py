@@ -52,6 +52,7 @@ class HostGate:
         self._last_end: dict[str, datetime] = {}
         self._hold: dict[str, datetime] = {}
         self._guard = threading.Lock()
+        self._first: dict[str, threading.Lock] = {}
 
     def _lock(self, host: str) -> threading.Lock:
         with self._guard:
@@ -73,6 +74,15 @@ class HostGate:
                 yield waited
             finally:
                 self._last_end[host] = self._clock.now()
+
+    @contextmanager
+    def first(self, key: str) -> Iterator[None]:
+        """One caller at a time for `key`, so a robots.txt that two sources on one host both need is
+        fetched by the first and read from the fetch log by the second."""
+        with self._guard:
+            lock = self._first.setdefault(key, threading.Lock())
+        with lock:
+            yield
 
     def hold(self, host: str, seconds: float) -> None:
         """No request to `host` before `seconds` from now, e.g. for a Retry-After."""

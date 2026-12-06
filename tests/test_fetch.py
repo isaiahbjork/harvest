@@ -168,3 +168,17 @@ def test_retry_after_accepts_seconds_and_http_dates():
     assert retry_after("120", now) == 120
     assert retry_after("Mon, 16 Nov 2026 02:05:00 GMT", now) == 300
     assert retry_after("soon", now) is None
+
+
+def test_two_sources_on_one_host_share_one_robots_fetch_per_night(env):
+    clock, site, db, fetcher = env
+    site.script["/a"] = [httpx.Response(200, text="a")]
+    site.script["/b"] = [httpx.Response(200, text="b")]
+    fetcher("shop-a/2026-11-16").get("https://shop.test/a")
+    fetcher("shop-b/2026-11-16").get("https://shop.test/b")
+    robots = [r for _, r in site.log if r.url.path == "/robots.txt"]
+    assert len(robots) == 1 and len(site.pages()) == 2
+
+    clock.advance(25 * 3600)  # the next night: older than robots_ttl_h, so it is asked for again
+    fetcher("shop-a/2026-11-17").get("https://shop.test/a")
+    assert len([r for _, r in site.log if r.url.path == "/robots.txt"]) == 2

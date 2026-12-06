@@ -129,6 +129,24 @@ class Fetcher:
             self.robots.seed(origin_of(row["url"]), text, row["requested_at"])
 
     def _fetch_robots(self, url: str) -> RobotsFetch:
+        with self.gate.first(url):
+            recent = self._recent_robots(url)
+            return recent if recent is not None else self._request_robots(url)
+
+    def _recent_robots(self, url: str) -> RobotsFetch | None:
+        """The same robots.txt fetched by another run within the TTL (two sources on one host, one night)."""
+        since = self.clock.now() - timedelta(hours=self.p.robots_ttl_h)
+        row = self.db.one(
+            """SELECT status, outcome, body_sha FROM fetches
+               WHERE url = ? AND kind = 'robots' AND outcome IN ('ok', 'gone') AND requested_at > ?
+               ORDER BY requested_at DESC LIMIT 1""",
+            [url, since],
+        )
+        if row is None:
+            return None
+        return RobotsFetch(row["status"], self.store.get(row["body_sha"]) if row["outcome"] == "ok" else None)
+
+    def _request_robots(self, url: str) -> RobotsFetch:
         host = urlsplit(url).netloc
         for _hop in range(5):
             with self.gate.slot(host, self.p.min_delay_s) as waited:

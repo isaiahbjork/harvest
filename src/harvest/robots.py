@@ -236,16 +236,27 @@ class RobotsCache:
             return cached.robots
         fetched = self._fetch(origin + "/robots.txt")
         robots = interpret(fetched, self._token)
-        text = fetched.body.decode("utf-8", errors="replace") if fetched.body is not None else None
-        sha = hashlib.sha256(text.encode()).hexdigest() if text is not None else None
-        if cached is not None and sha != cached.sha256 and self._on_change is not None:
-            self._on_change(origin, cached.text, text)
+        if not _answered(fetched):
+            # 5xx, 429, 401/403 or no answer: everything is disallowed for now, but that is not a change to the
+            # site's rules, so keep the last text to compare the next answer with.
+            text, sha = (cached.text, cached.sha256) if cached is not None else (None, None)
+        else:
+            text = fetched.body.decode("utf-8", errors="replace") if fetched.body is not None else None
+            sha = hashlib.sha256(text.encode()).hexdigest() if text is not None else None
+            if cached is not None and sha != cached.sha256 and self._on_change is not None:
+                self._on_change(origin, cached.text, text)
         self._cache[origin] = CachedRobots(robots, self._now(), sha, text)
         return robots
 
     def text_for(self, origin: str) -> str | None:
         cached = self._cache.get(origin)
         return cached.text if cached else None
+
+
+def _answered(fetched: RobotsFetch) -> bool:
+    """A 2xx (rules) or a 4xx other than 401, 403 and 429 (no rules): the site said what its rules are."""
+    status = fetched.status
+    return status is not None and (200 <= status < 300 or (400 <= status < 500 and status not in (401, 403, 429)))
 
 
 def origin_of(url: str) -> str:

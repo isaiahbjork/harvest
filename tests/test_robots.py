@@ -113,3 +113,19 @@ def test_cache_refreshes_after_ttl_and_reports_changes():
     assert len(calls) == 2
     assert not r.allowed("https://e.test/search") and r.crawl_delay == 5
     assert changes == [["+ Disallow: /search", "+ Crawl-delay: 5"]]
+
+
+def test_an_unreachable_robots_txt_blocks_the_host_but_is_not_a_rules_change():
+    now = [datetime(2026, 11, 16, 2, tzinfo=UTC)]
+    rules = RobotsFetch(200, b"User-agent: *\nDisallow: /a\n")
+    answers = [rules, RobotsFetch(503, None), rules]
+    changes: list[tuple[str | None, str | None]] = []
+    cache = RobotsCache(
+        lambda url: answers.pop(0), "harvest", now=lambda: now[0], on_change=lambda o, a, b: changes.append((a, b))
+    )
+    assert cache.for_url("https://e.test/x").allowed("https://e.test/x")
+    now[0] += timedelta(hours=25)
+    assert not cache.for_url("https://e.test/x").allowed("https://e.test/x")  # 503: nothing tonight
+    now[0] += timedelta(hours=25)
+    assert cache.for_url("https://e.test/x").allowed("https://e.test/x")  # back, with the same rules
+    assert changes == []

@@ -131,4 +131,4 @@ docs/PLAYBOOK.md      how to write a source
 tests/                robots.txt, fetching, contract, crawl failures and resume, report checks, reparse, assist, the API, and the fourteen nights end to end
 ```
 
-MIT license. Built by [Isaiah Bjorklund](https://isaiahbjork.com).
+The code is MIT licensed. The Bjork Grotesk font files in `src/harvest/site/assets/fonts/` are under their own license: [LICENSE-BJORK-GROTESK.md](src/harvest/site/assets/fonts/LICENSE-BJORK-GROTESK.md). Built by [Isaiah Bjorklund](https://isaiahbjork.com).

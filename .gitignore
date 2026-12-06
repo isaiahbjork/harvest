@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+/data/
+/_site/
+/drafts/
+*.duckdb
+*.duckdb.wal

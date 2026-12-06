@@ -1,0 +1,47 @@
+[project]
+name = "harvest"
+version = "0.1.0"
+description = "A polite nightly crawler for public catalogs: robots.txt obeyed, raw pages kept, re-parse when a parser was wrong, and a morning health report."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+authors = [{ name = "Isaiah Bjorklund" }]
+dependencies = [
+  "httpx>=0.27",
+  "selectolax>=0.3.21",
+  "pydantic>=2.8",
+  "zstandard>=0.23",
+  "duckdb>=1.1",
+  "fastapi>=0.115",
+  "typer>=0.12",
+]
+
+[project.scripts]
+harvest = "harvest.cli:app"
+
+[dependency-groups]
+dev = ["pytest>=8.3", "ruff>=0.6", "mypy>=1.11", "uvicorn>=0.30"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/harvest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src/harvest"]
+warn_unused_ignores = true
+ignore_missing_imports = true

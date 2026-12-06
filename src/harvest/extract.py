@@ -14,6 +14,18 @@ from .page import Page
 
 _SYMBOLS = {"$": "USD", "€": "EUR", "£": "GBP", "¥": "JPY", "C$": "CAD", "A$": "AUD", "US$": "USD"}
 _NUMBER = re.compile(r"\d[\d.,\s]*")
+_NEGATED = re.compile(r"\b(not|no longer|no)\b[\w\s]*\b(in stock|instock|available)\b")
+# ISO 4217 codes in use. A three-letter word that is not one of these ('PER', 'BOX', 'EAN') is not a currency.
+_ISO_4217 = """
+    AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN
+    BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS
+    GIP GMD GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW
+    KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD
+    NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD
+    SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES
+    VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWL
+"""
+CURRENCIES = frozenset(_ISO_4217.split())
 _DOT_DECIMAL = {"USD", "GBP", "CAD", "AUD", "JPY", "CNY", "INR", "MXN"}  # "." is the decimal mark
 
 # Phrases are tried longest first, so "not in stock" wins over "in stock".
@@ -129,15 +141,16 @@ def attr(root: HTMLParser | Node, css: str, name: str) -> str | None:
 
 def money(raw: str | None, default_currency: str | None = None) -> tuple[Decimal | None, str | None]:
     """'$1,234.50' -> (1234.50, 'USD'); '1.234,50 €' -> (1234.50, 'EUR'); '$1.234' -> (1.234, 'USD');
-    'Call for price' -> (None, None)."""
+    'Box of 100: $9.99' -> (9.99, 'USD'); 'Call for price' -> (None, None).
+
+    The currency is a symbol or an ISO 4217 code ('PER' and 'BOX' are not). When there is one, the amount is the
+    number written next to it, so a pack size elsewhere in the text is not read as the price."""
     if not raw:
         return None, None
     raw = raw.strip()
-    currency = next((code for sym, code in sorted(_SYMBOLS.items(), key=lambda kv: -len(kv[0])) if sym in raw), None)
-    code = re.search(r"\b([A-Z]{3})\b", raw)
-    if code:
-        currency = code.group(1)
-    m = _NUMBER.search(raw)
+    found = _currency_mark(raw)
+    currency = found[0] if found else None
+    m = _amount_near(raw, found[1], found[2]) if found else _NUMBER.search(raw)
     if m is None:
         return None, None
     number = re.sub(r"\s", "", m.group(0)).rstrip(".,")
@@ -162,6 +175,25 @@ def money(raw: str | None, default_currency: str | None = None) -> tuple[Decimal
         return None, None
 
 
+def _currency_mark(raw: str) -> tuple[str, int, int] | None:
+    """(ISO code, start, end) of the first currency code or symbol in `raw`."""
+    marks = [(m.group(1), m.start(), m.end()) for m in re.finditer(r"\b([A-Z]{3})\b", raw) if m.group(1) in CURRENCIES]
+    for sym, code in sorted(_SYMBOLS.items(), key=lambda kv: -len(kv[0])):
+        i = raw.find(sym)
+        if i >= 0 and not any(a <= i < b for _, a, b in marks):
+            marks.append((code, i, i + len(sym)))
+    return min(marks, key=lambda x: x[1]) if marks else None
+
+
+def _amount_near(raw: str, start: int, end: int) -> re.Match[str] | None:
+    """The number right after the currency mark ('$9.99', 'USD 12'), else the one right before it ('9,99 €')."""
+    after = _NUMBER.match(raw, end + len(raw[end:]) - len(raw[end:].lstrip()))
+    if after:
+        return after
+    before = list(_NUMBER.finditer(raw[:start]))
+    return before[-1] if before and not raw[before[-1].end() : start].strip() else None
+
+
 def availability(raw: str | None) -> str | None:
     """schema.org URLs ('https://schema.org/InStock') and common phrases ('Sold out')."""
     if not raw:
@@ -169,6 +201,10 @@ def availability(raw: str | None) -> str | None:
     key = raw.strip().rsplit("/", 1)[-1].lower()
     if key in _AVAILABILITY:
         return _AVAILABILITY[key]
+    if "discontinued" in key or "no longer available" in key:
+        return "discontinued"
+    if _NEGATED.search(key):  # "not in stock", "no longer in stock", "not currently available"
+        return "out_of_stock"
     for phrase in sorted(_AVAILABILITY, key=len, reverse=True):
         if phrase in key:
             return _AVAILABILITY[phrase]

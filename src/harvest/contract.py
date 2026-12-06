@@ -7,6 +7,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
+from .extract import CURRENCIES
+
 Availability = Literal["in_stock", "out_of_stock", "preorder", "backorder", "discontinued"]
 
 # Fields whose fill rate the morning report tracks. sku and name are required, so a row without them is invalid.
@@ -47,6 +49,13 @@ class Product(BaseModel):
     def columns(self) -> tuple[object, ...]:
         """In the order of the observations table, between source and body_sha."""
         return tuple(getattr(self, c) for c in COLUMNS)
+
+    @field_validator("currency")
+    @classmethod
+    def _iso_4217(cls, v: str | None) -> str | None:
+        if v is not None and v not in CURRENCIES:
+            raise ValueError(f"not an ISO 4217 currency code: {v!r}")
+        return v
 
     @model_validator(mode="after")
     def _price_needs_currency(self) -> Product:

@@ -40,10 +40,11 @@ class Drift(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     window_nights: int = Field(7, ge=2)  # what tonight is compared against
-    fill_drop_points: float = Field(20.0, gt=0)  # a field's fill rate this far below its window mean
+    fill_drop_points: float = Field(20.0, gt=0)  # a field's fill rate this far below its window median
     parse_rate_min: float = Field(0.95, gt=0, le=1)
     rows_drop_pct: float = Field(10.0, gt=0)  # row count this far below the window median
     price_shift_pct: float = Field(40.0, gt=0)  # median price this far from the window median
+    churn_pct: float = Field(20.0, gt=0)  # parts whose price or stock changed overnight (and 3x usual)
     fetch_fail_pct: float = Field(2.0, gt=0)
 
 

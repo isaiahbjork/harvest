@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from harvest.api import create_app
-from harvest.config import ConfigError, load
+from harvest.config import ConfigError, Drift, load
 from harvest.crawl import RunExists, crawl
 from harvest.db import Database
 from harvest.politeness import VirtualClock
@@ -97,3 +97,56 @@ def test_api_lookup(api):
     rep = api.get("/reports/2026-11-18").json()
     assert {s["source"] for s in rep["sources"]} == {"ferrowind", "pellbrook", "quarrystone"}
     assert api.get("/reports/2026-12-01").status_code == 404
+
+
+def _night_kit(tmp_path, night, transport=None, **polite):
+    from harvest.config import Politeness
+
+    clock = VirtualClock(datetime.combine(night, time(2), tzinfo=UTC))
+    db, store = Database(tmp_path / "h.duckdb"), RawStore(tmp_path / "raw")
+    client = httpx.Client(transport=transport or httpx.MockTransport(SampleSites(night, clock)))
+    return dict(night=night, db=db, store=store, client=client, politeness=Politeness(**polite), clock=clock)
+
+
+def test_a_bug_in_links_costs_that_page_not_the_night(tmp_path):
+    import dataclasses
+
+    from harvest.report import night_report
+
+    src = load_source("ferrowind", SOURCES)
+
+    def links(page):
+        if page.url.endswith("page=3"):
+            raise KeyError("next")
+        return src.links(page)
+
+    kit = _night_kit(tmp_path, date(2026, 11, 16))
+    r = crawl(dataclasses.replace(src, links=links), **kit)
+    assert r.status == "complete" and r.requests == 3  # page 3's link to page 4 was lost, and nothing else
+    rep = night_report(kit["db"], kit["store"], date(2026, 11, 16), Drift(), datetime.now(UTC))
+    alert = next(a for a in rep.sources[0].alerts if a.code == "links_error")
+    assert "page=3: KeyError" in alert.message
+
+
+def test_a_crash_is_recorded_as_a_failed_run(tmp_path):
+    def transport(request):
+        raise RuntimeError("disk full")
+
+    kit = _night_kit(tmp_path, date(2026, 11, 16), transport=httpx.MockTransport(transport))
+    r = crawl(load_source("ferrowind", SOURCES), **kit)
+    run = kit["db"].one("SELECT * FROM runs")
+    assert r.status == run["status"] == "failed" and "RuntimeError: disk full" in run["stop_reason"]
+
+
+def test_a_stopped_run_resumes_where_it_stopped(tmp_path):
+    src = load_source("ferrowind", SOURCES)  # 9 API pages, each linking the next
+    fetched = []
+    for night in (date(2026, 11, 20), date(2026, 11, 21)):
+        kit = _night_kit(tmp_path, night, max_pages=5)
+        r = crawl(src, **kit)
+        assert r.status == "stopped"
+        sql = "SELECT url FROM fetches WHERE run_id = ? AND kind = 'page' ORDER BY seq"
+        urls = [x["url"] for x in kit["db"].rows(sql, [r.run_id])]
+        fetched.append([u.rsplit("=", 1)[1] for u in urls])
+        kit["db"].close()
+    assert fetched == [["1", "2", "3", "4", "5"], ["6", "7", "8", "9", "1"]]

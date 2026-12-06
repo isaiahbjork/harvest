@@ -17,10 +17,17 @@ CREATE TABLE IF NOT EXISTS runs (
     night        DATE NOT NULL,
     started_at   TIMESTAMPTZ NOT NULL,
     finished_at  TIMESTAMPTZ,
-    status       VARCHAR NOT NULL,      -- running | complete | stopped
+    status       VARCHAR NOT NULL,      -- running | complete | stopped | failed
     stop_reason  VARCHAR,
     pages_left   INTEGER DEFAULT 0,     -- queued URLs not fetched because the run stopped
-    user_agent   VARCHAR NOT NULL
+    user_agent   VARCHAR NOT NULL,
+    link_errors  INTEGER DEFAULT 0,     -- pages where the source's links() raised
+    link_error   VARCHAR                -- the first of them
+);
+CREATE TABLE IF NOT EXISTS queue_left (
+    run_id  VARCHAR NOT NULL,           -- a run that stopped; the next night starts with its queue
+    pos     INTEGER NOT NULL,
+    url     VARCHAR NOT NULL
 );
 CREATE TABLE IF NOT EXISTS fetches (
     run_id       VARCHAR NOT NULL,
@@ -61,7 +68,7 @@ CREATE TABLE IF NOT EXISTS observations (
     name            VARCHAR,
     brand           VARCHAR,
     category        VARCHAR,
-    price           DECIMAL(12, 2),
+    price           DECIMAL(14, 4),
     currency        VARCHAR,
     availability    VARCHAR,
     image           VARCHAR,

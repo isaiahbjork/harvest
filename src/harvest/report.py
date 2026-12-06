@@ -24,7 +24,7 @@ LEVELS = {"ok": 0, "info": 1, "warn": 2, "alert": 3}
 
 class Alert(BaseModel):
     level: str  # info | warn | alert
-    code: str  # stopped | fetch_errors | robots_changed | baseline | parse_drop | fill_drop | rows_drop | price_shift
+    code: str  # stopped, failed, links_error, fetch_errors, robots_changed, baseline, parse_drop, fill_drop, ...
     message: str
     fields: list[str] = []
     since: date | None = None
@@ -162,23 +162,44 @@ class Context:
 
     @property
     def stopped(self) -> bool:
-        return self.now.run["status"] == "stopped"
+        return self.now.run["status"] in ("stopped", "failed")
 
 
 def check_stopped(c: Context) -> list[Alert]:
-    if not c.stopped:
-        return []
     run = c.now.run
-    return [
-        Alert(
-            level="warn",
-            code="stopped",
-            message=(
-                f"Stopped after {c.now.requests} requests: {run['stop_reason']}. "
-                f"{run['pages_left']} queued pages wait for tomorrow."
-            ),
+    out = []
+    if run["status"] == "failed":
+        out.append(
+            Alert(
+                level="alert",
+                code="failed",
+                message=(
+                    f"The run failed after {c.now.requests} requests: {run['stop_reason']}. "
+                    f"The next night starts with the {run['pages_left']} pages still queued."
+                ),
+            )
         )
-    ]
+    elif run["status"] == "stopped":
+        out.append(
+            Alert(
+                level="warn",
+                code="stopped",
+                message=(
+                    f"Stopped after {c.now.requests} requests: {run['stop_reason']}. "
+                    f"The next night starts with the {run['pages_left']} pages still queued."
+                ),
+            )
+        )
+    if run.get("link_errors"):
+        out.append(
+            Alert(
+                level="warn",
+                code="links_error",
+                message=f"links() raised on {run['link_errors']} pages, so links on them were not followed. "
+                f"First: {run['link_error']}",
+            )
+        )
+    return out
 
 
 def check_fetch_errors(c: Context) -> list[Alert]:
@@ -320,8 +341,48 @@ def check_price(c: Context) -> list[Alert]:
     ]
 
 
+def _churn(db: Database, tonight: str, before: str, field: str) -> tuple[int, int, list[str]]:
+    """(parts with the field filled both nights, how many of them changed, a few of their URLs)."""
+    row = db.one(
+        f"""SELECT count(*) AS both,
+                   count(*) FILTER (WHERE a.{field} <> b.{field}) AS changed,
+                   list(a.url ORDER BY a.sku) FILTER (WHERE a.{field} <> b.{field})[1:3] AS urls
+            FROM observations a JOIN observations b ON a.sku = b.sku AND a.source = b.source
+            WHERE a.run_id = ? AND b.run_id = ? AND a.{field} IS NOT NULL AND b.{field} IS NOT NULL""",
+        [tonight, before],
+    )
+    return (row["both"], row["changed"], row["urls"] or []) if row else (0, 0, [])
+
+
+def check_churn(c: Context) -> list[Alert]:
+    """Wrong values that are still filled do not move fill rates: a category switched to pack prices, stock
+    read from the wrong element. So compare tonight's rows with the previous night's, part by part, and flag a
+    field that changed on many more parts than it usually does."""
+    runs = [c.now.run["run_id"], *(h.run["run_id"] for h in c.with_rows)]
+    alerts = []
+    for field in ("price", "availability"):
+        pairs = [_churn(c.db, a, b, field) for a, b in zip(runs, runs[1:], strict=False)]
+        if len(pairs) < 2 or not pairs[0][0]:
+            continue
+        both, changed, urls = pairs[0]
+        rate = changed / both
+        usual = statistics.median(ch / bo for bo, ch, _ in pairs[1:] if bo) if any(bo for bo, _, _ in pairs[1:]) else 0
+        if rate * 100 < c.drift.churn_pct or rate < usual * 3:
+            continue
+        alerts.append(
+            Alert(
+                level="warn",
+                code="value_churn",
+                fields=[field],
+                examples=urls,
+                message=f"{field} changed on {rate:.0%} of parts since the night before (usually {usual:.0%}).",
+            )
+        )
+    return alerts
+
+
 ALWAYS = (check_stopped, check_fetch_errors, check_robots, check_parse_rate)
-DRIFT = (check_fill, check_rows, check_price)
+DRIFT = (check_fill, check_rows, check_price, check_churn)
 
 
 def source_night(db: Database, store: RawStore, source: str, night: date, drift: Drift) -> SourceNight:

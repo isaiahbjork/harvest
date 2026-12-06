@@ -44,3 +44,21 @@ def test_prices_that_change_on_many_parts_at_once_are_flagged(data):
     db.close()
     alert = next(a for a in quarrystone(data).alerts if a.code == "value_churn")
     assert alert.fields == ["price"] and alert.message.startswith("price changed on 3") and len(alert.examples) == 3
+
+
+def test_a_catalog_larger_than_the_budget_rotates_without_false_alarms(tmp_path):
+    """Pellbrook has 109 parts and 118 pages; 40 requests a night covers it over several nights."""
+    from harvest.config import Politeness
+
+    nights = tuple(date(2026, 11, d) for d in range(16, 22))
+    reports = run_nights(tmp_path, SOURCES, nights=nights, politeness=Politeness(max_pages=40))
+    seen = Database(tmp_path / "harvest.duckdb", read_only=True)
+    try:
+        parts = seen.scalar("SELECT count(DISTINCT sku) FROM observations WHERE source = 'pellbrook'")
+    finally:
+        seen.close()
+    assert parts == 109  # every part reached within six nights
+    for rep in reports:
+        pb = next(s for s in rep.sources if s.source == "pellbrook")
+        codes = {a.code for a in pb.alerts}
+        assert "budget" in codes and pb.level == "info", (rep.night, pb.alerts)

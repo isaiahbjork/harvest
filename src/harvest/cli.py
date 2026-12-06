@@ -110,7 +110,12 @@ def crawl_source(
 
 
 @app.command()
-def nightly(night: NightOpt = None, config: ConfigOpt = None, data: DataOpt = None) -> None:
+def nightly(
+    night: NightOpt = None,
+    replace: Annotated[bool, typer.Option(help="fetch again sources that already ran that night")] = False,
+    config: ConfigOpt = None,
+    data: DataOpt = None,
+) -> None:
     """Crawl every source in harvest.toml (one thread per source, one request at a time per host), then
     write and print the morning report."""
     s = _settings(config)
@@ -134,11 +139,17 @@ def nightly(night: NightOpt = None, config: ConfigOpt = None, data: DataOpt = No
                 politeness=s.politeness,
                 clock=clock,
                 gate=gate,
+                replace=replace,
             )
             for src in sources
         ]
-        for job in jobs:
-            out.print(_run_line(job.result()))
+        for src, job in zip(sources, jobs, strict=True):
+            try:
+                out.print(_run_line(job.result()))
+            except RunExists as e:
+                err.print(f"[yellow]{src.name}:[/] {e}")
+            except Exception as e:  # crawl() records its own failures; this is anything before the run began
+                err.print(f"[red]{src.name}: {type(e).__name__}: {e}[/]")
     report = night_report(db, store, when, s.drift, clock.now())
     reports = folder / "reports"
     reports.mkdir(parents=True, exist_ok=True)

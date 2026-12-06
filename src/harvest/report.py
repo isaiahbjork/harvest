@@ -162,7 +162,18 @@ class Context:
 
     @property
     def stopped(self) -> bool:
-        return self.now.run["status"] in ("stopped", "failed")
+        """Cut short by the site or a failure (not by the page budget)."""
+        return self.now.run["status"] in ("stopped", "failed", "running") and not self.budget_limited
+
+    @property
+    def budget_limited(self) -> bool:
+        """Tonight, or a night it is compared with, covered only part of the catalog because of max_pages.
+        Then whole-catalog numbers (row count, median price) describe different slices and are not compared."""
+        return any(_budget(m.run) for m in (self.now, *self.with_rows))
+
+
+def _budget(run: dict[str, object]) -> bool:
+    return str(run.get("stop_reason") or "").startswith("page budget")
 
 
 def check_stopped(c: Context) -> list[Alert]:
@@ -176,6 +187,25 @@ def check_stopped(c: Context) -> list[Alert]:
                 message=(
                     f"The run failed after {c.now.requests} requests: {run['stop_reason']}. "
                     f"The next night starts with the {run['pages_left']} pages still queued."
+                ),
+            )
+        )
+    elif run["status"] == "running":
+        out.append(
+            Alert(
+                level="alert",
+                code="failed",
+                message="The run never finished (still marked running): the process was stopped or is still going.",
+            )
+        )
+    elif _budget(run):
+        out.append(
+            Alert(
+                level="info",
+                code="budget",
+                message=(
+                    f"Page budget reached after {c.now.requests} requests. The {run['pages_left']} pages still "
+                    "queued start the next night's run."
                 ),
             )
         )
@@ -304,7 +334,7 @@ def check_fill(c: Context) -> list[Alert]:
 
 def check_rows(c: Context) -> list[Alert]:
     complete = [h.rows for h in c.with_rows if h.run["status"] == "complete"]
-    if not complete:
+    if not complete or c.budget_limited:
         return []
     usual = statistics.median(complete)
     if c.now.rows >= usual * (1 - c.drift.rows_drop_pct / 100):
@@ -325,7 +355,7 @@ def check_price(c: Context) -> list[Alert]:
     as empty, because then the median is over a different set of products."""
     t = fill_threshold(c, "price")
     medians = [h.price_median for h in c.with_rows if h.price_median]
-    if not c.now.price_median or not medians or (t is not None and c.now.fill["price"] <= t[1]):
+    if not c.now.price_median or not medians or (t is not None and c.now.fill["price"] <= t[1]) or c.budget_limited:
         return []
     usual = statistics.median(medians)
     shift = abs(c.now.price_median - usual) / usual * 100

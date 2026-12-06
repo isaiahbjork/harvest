@@ -116,7 +116,13 @@ def crawl(
         )
         if left:
             cur.executemany("INSERT INTO queue_left VALUES (?, ?, ?)", [[run_id, i, u] for i, u in enumerate(left)])
-    parsed = parse_run(db, store, source, run_id)
+    try:
+        parsed = parse_run(db, store, source, run_id)
+    except Exception as e:  # parse() errors are caught per page; this is is_item() or the database
+        status, stop = "failed", f"parsing crashed: {type(e).__name__}: {e}"
+        with db.tx() as cur:
+            cur.execute("UPDATE runs SET status = ?, stop_reason = ? WHERE run_id = ?", [status, stop, run_id])
+        parsed = ParseStats(0, 0, 0)
     return RunResult(run_id, status, stop, len(left), requests, parsed)
 
 

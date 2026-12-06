@@ -115,6 +115,7 @@ Both used `claude-sonnet-5-5`. The Pellbrook draft is re-checked against the han
 - The raw store has no retention policy: 14 nights of the sample take 0.5 MB, but a large catalog over months needs pruning by date, which is not built.
 - The data contract is the common product fields. Pack quantity, manufacturer part number and price breaks are not in it yet, only a product's first offer is read, and when one SKU appears on two pages the first page wins. Prices keep up to four decimal places.
 - Drift checks start on the third night of a source; thresholds are in `[drift]` in `harvest.toml`.
+- A value that is wrong but stable is not caught. The churn check warns on the night prices or stock change for far more parts than usual, across the whole source, so a single category switching to box prices, or a field read wrong from the first night, gets no alert. Hand-labelled pages to check each night against are not built.
 - A reparse cannot recover pages that were never fetched.
 - The report is Markdown and JSON in `data/reports/`. Nothing sends it anywhere; run `harvest nightly` from cron, a systemd timer or a scheduled CI job and mail or post the Markdown.
 - `harvest assist` makes one Claude call with your own key (`ANTHROPIC_API_KEY`, see [`.env.example`](.env.example)) and needs `uv sync --extra assist`. Its drafts are as good as the pages it is shown, and they are drafts.

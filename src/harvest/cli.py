@@ -17,6 +17,7 @@ from rich.table import Table
 
 from .assist import AssistError
 from .config import ConfigError, Settings, load
+from .contract import price_text
 from .crawl import RunExists, RunResult, crawl
 from .db import Database
 from .politeness import HostGate, RealClock
@@ -267,7 +268,7 @@ def history(
     prev = None
     for r in rows:
         mark = "" if prev is None or (r["price"], r["availability"]) == prev else "  [yellow]changed[/]"
-        price = f"{r['price']} {r['currency']}" if r["price"] is not None else "(empty)"
+        price = f"{price_text(r['price'])} {r['currency']}" if r["price"] is not None else "(empty)"
         out.print(f"{r['night']}  {price:>14}  {r['availability'] or '(empty)'}{mark}")
         prev = (r["price"], r["availability"])
 

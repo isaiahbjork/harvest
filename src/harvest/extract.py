@@ -14,8 +14,14 @@ from .page import Page
 
 _SYMBOLS = {"$": "USD", "€": "EUR", "£": "GBP", "¥": "JPY", "C$": "CAD", "A$": "AUD", "US$": "USD"}
 _NUMBER = re.compile(r"\d[\d.,\s]*")
+_DOT_DECIMAL = {"USD", "GBP", "CAD", "AUD", "JPY", "CNY", "INR", "MXN"}  # "." is the decimal mark
 
+# Phrases are tried longest first, so "not in stock" wins over "in stock".
 _AVAILABILITY = {
+    "not in stock": "out_of_stock",
+    "not available": "out_of_stock",
+    "unavailable": "out_of_stock",
+    "no longer available": "discontinued",
     "instock": "in_stock",
     "in stock": "in_stock",
     "limitedavailability": "in_stock",
@@ -122,7 +128,8 @@ def attr(root: HTMLParser | Node, css: str, name: str) -> str | None:
 
 
 def money(raw: str | None, default_currency: str | None = None) -> tuple[Decimal | None, str | None]:
-    """'$1,234.50' -> (1234.50, 'USD'); '1.234,50 €' -> (1234.50, 'EUR'); 'Call for price' -> (None, None)."""
+    """'$1,234.50' -> (1234.50, 'USD'); '1.234,50 €' -> (1234.50, 'EUR'); '$1.234' -> (1.234, 'USD');
+    'Call for price' -> (None, None)."""
     if not raw:
         return None, None
     raw = raw.strip()
@@ -138,8 +145,12 @@ def money(raw: str | None, default_currency: str | None = None) -> tuple[Decimal
         decimal_sep = "," if number.rfind(",") > number.rfind(".") else "."
     elif "," in number:
         decimal_sep = "," if len(number.rsplit(",", 1)[1]) in (1, 2) else ""
+    elif "." in number:
+        # "1.234" is 1234 in Germany and 1.234 in the US: the currency decides.
+        dot_decimal = (currency or default_currency) in _DOT_DECIMAL
+        decimal_sep = "." if dot_decimal or len(number.rsplit(".", 1)[1]) != 3 else ""
     else:
-        decimal_sep = "." if "." in number and len(number.rsplit(".", 1)[1]) != 3 else ""
+        decimal_sep = ""
     thousands = {",", "."} - {decimal_sep}
     for sep in thousands:
         number = number.replace(sep, "")
@@ -158,7 +169,7 @@ def availability(raw: str | None) -> str | None:
     key = raw.strip().rsplit("/", 1)[-1].lower()
     if key in _AVAILABILITY:
         return _AVAILABILITY[key]
-    for phrase, value in _AVAILABILITY.items():
+    for phrase in sorted(_AVAILABILITY, key=len, reverse=True):
         if phrase in key:
-            return value
+            return _AVAILABILITY[phrase]
     return None

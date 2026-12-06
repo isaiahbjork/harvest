@@ -16,6 +16,8 @@ from harvest.page import Page
         ("£9.99 per box", (Decimal("9.99"), "GBP")),
         ("12,5", (Decimal("12.5"), None)),
         ("1,000", (Decimal("1000"), None)),
+        ("$1.234", (Decimal("1.234"), "USD")),
+        ("1.234 €", (Decimal("1234"), "EUR")),
         ("Call for price", (None, None)),
         (None, (None, None)),
     ],
@@ -29,6 +31,9 @@ def test_availability_from_schema_org_and_phrases():
     assert availability("http://schema.org/OutOfStock") == "out_of_stock"
     assert availability("Backordered: ships in 3 weeks") == "backorder"
     assert availability("Sold out") == "out_of_stock"
+    assert availability("Not in stock") == "out_of_stock"
+    assert availability("Currently unavailable") == "out_of_stock"
+    assert availability("In stock") == "in_stock"
     assert availability("Ships today") is None  # unknown phrases stay empty rather than guessed
 
 

@@ -11,6 +11,7 @@ from fastapi import FastAPI, HTTPException, Query
 
 from . import __version__
 from .config import Drift
+from .contract import price_text
 from .db import Database
 from .report import night_report
 from .store import RawStore
@@ -18,7 +19,7 @@ from .store import RawStore
 
 def _plain(row: dict[str, Any]) -> dict[str, Any]:
     """Prices as strings ('12.40'), so no client sees 12.399999."""
-    return {k: (str(v) if isinstance(v, Decimal) else v) for k, v in row.items()}
+    return {k: (price_text(v) if isinstance(v, Decimal) else v) for k, v in row.items()}
 
 
 def create_app(data: Path, drift: Drift | None = None) -> FastAPI:

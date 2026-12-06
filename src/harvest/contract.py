@@ -22,20 +22,20 @@ class Product(BaseModel):
     url: str
     brand: str | None = None
     category: str | None = None
-    price: Decimal | None = Field(None, ge=0, le=Decimal("9999999999.99"))
+    price: Decimal | None = Field(None, ge=0, le=Decimal("9999999999.9999"))  # to 1/100 of a cent: $0.0125 each
     currency: str | None = Field(None, pattern=r"^[A-Z]{3}$")
     availability: Availability | None = None
     image: str | None = None
 
     @field_validator("price", mode="before")
     @classmethod
-    def _two_places(cls, v: Any) -> Any:
+    def _price(cls, v: Any) -> Any:
         if v is None or v == "":
             return None
         if isinstance(v, float):
             v = repr(v)
         try:
-            return Decimal(str(v)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            return canonical_price(Decimal(str(v)))
         except InvalidOperation:
             raise ValueError(f"not a number: {v!r}") from None
 
@@ -53,6 +53,19 @@ class Product(BaseModel):
         if self.price is not None and self.currency is None:
             raise ValueError("price without currency")
         return self
+
+
+def canonical_price(d: Decimal) -> Decimal:
+    """Two to four decimal places: 12 -> 12.00, 24.2100 -> 24.21, 0.0125 -> 0.0125, 0.01255 -> 0.0126."""
+    places = min(max(-int(d.normalize().as_tuple().exponent), 2), 4)
+    return d.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
+
+
+def price_text(v: object) -> str | None:
+    """How a price is shown and compared: the database hands back four places, people read two."""
+    if v is None:
+        return None
+    return str(canonical_price(v)) if isinstance(v, Decimal) else str(v)
 
 
 def validate_rows(rows: list[dict[str, Any]], url: str) -> tuple[list[Product], list[str]]:

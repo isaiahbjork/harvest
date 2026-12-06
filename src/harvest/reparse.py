@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 
 from .catalog import Parsed, parse_stored, write_parsed
-from .contract import COLUMNS
+from .contract import COLUMNS, price_text
 from .db import Database
 from .source import Source
 from .store import RawStore
@@ -64,8 +64,7 @@ class ReparseResult:
 def _value(row: list[object] | None, col: str) -> str | None:
     if row is None:
         return None
-    v = row[_OFFSET + COLUMNS.index(col)]
-    return None if v is None else str(v)
+    return price_text(row[_OFFSET + COLUMNS.index(col)])
 
 
 def diff_rows(night: date, old: dict[str, list[object]], new: dict[str, list[object]]) -> list[Change]:
